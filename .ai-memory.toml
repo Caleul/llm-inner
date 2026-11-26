@@ -1,0 +1,5 @@
+# Escopo canônico do ai-memory para este checkout.
+# Sem isto, o projeto derivaria do remote git (ou do basename) e poderia
+# aparecer com nomes diferentes entre sessões/agentes.
+workspace = "default"
+project = "llm-inner"

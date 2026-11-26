@@ -1,18 +1,14 @@
 node_modules/
-venv/
-dist/
-__pycache__/
-*.pyc
-gemma-4-E4B-it-MLX-4bit/
-gemma-4-E4B-dense/
-artifacts/
 .DS_Store
+*.log
+*.pid
+skills/
 
-# Runtime-owned task-controller state. Product instructions are versioned;
-# transient state, locks, logs and continuity records are not.
-.agent-loop/state.json
-.agent-loop/lock.json
-.agent-loop/STOP
-.agent-loop/supervisor.*.log
-.agent-loop/runs/
-.agent-loop/handoffs/
+# Large model checkpoints and packed binary weights stay outside git history.
+checkpoints/
+artifacts/*/weights/
+artifacts/*/logs/
+artifacts/*/model.weights
+artifacts/*/bin/
+.runtime/
+exp_matrix/

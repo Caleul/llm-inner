@@ -1,0 +1,73 @@
+{
+  "backendId": "metal",
+  "modelSlug": "qwen3.5-0.8b",
+  "collapsedPairs": [],
+  "megablocks": [],
+  "superMatrices": [
+    {
+      "groupName": "attn_qkv",
+      "layerKind": "full_attention",
+      "fusedProjections": [
+        "q_proj",
+        "k_proj",
+        "v_proj"
+      ],
+      "totalOutRows": 5120,
+      "inCols": 1024,
+      "dispatchSavingsPerLayer": 2
+    },
+    {
+      "groupName": "deltanet_qkvz",
+      "layerKind": "gated_deltanet",
+      "fusedProjections": [
+        "in_proj_qkv",
+        "in_proj_z"
+      ],
+      "totalOutRows": 8192,
+      "inCols": 1024,
+      "dispatchSavingsPerLayer": 1
+    },
+    {
+      "groupName": "mlp_gate_up",
+      "layerKind": "full_attention",
+      "fusedProjections": [
+        "gate_proj",
+        "up_proj"
+      ],
+      "totalOutRows": 7168,
+      "inCols": 1024,
+      "dispatchSavingsPerLayer": 1
+    }
+  ],
+  "maxVerifyBatch": 4,
+  "treeWidth": 4,
+  "treeDepth": 4,
+  "horizontalFusionEnabled": true,
+  "exactArithmetic": true,
+  "defines": {
+    "TARGET_BACKEND_METAL": 1,
+    "TARGET_BACKEND_CUDA": 0,
+    "ENABLE_WIDE_TREE_SUPERMATRIX": 1,
+    "MAX_VERIFY_B": 4,
+    "TREE_WIDTH": 4,
+    "TREE_DEPTH": 4,
+    "ENABLE_HORIZONTAL_FUSION": 1,
+    "WIDE_TREE_EXACT_ARITH": 1,
+    "SUPERMATRIX_GROUPS": 3,
+    "ENABLE_CROSS_LAYER_COLLAPSE": 0,
+    "COLLAPSE_NUM_PAIRS": 0,
+    "COLLAPSE_STRATEGY_ID": 0,
+    "COLLAPSE_PAIR_MASK_LO": 0,
+    "COLLAPSE_PAIR_MASK_HI": 0,
+    "ENABLE_VERTICAL_SRAM_MEGABLOCK": 0,
+    "MEGABLOCK_DEPTH": 1,
+    "MEGABLOCK_COUNT": 0,
+    "MEGABLOCK_SRAM_KB": 0,
+    "MEGABLOCK_MAX_SRAM_B": 0,
+    "MEGABLOCK_USE_TC": 0,
+    "PWL_ACT_MODE": 0
+  },
+  "diagnostics": [
+    "wide_tree_supermatrix[metal]: tree=4/4 (w=4,d=4), groups=3 (-54 launches/step), AI=15.1 FLOP/B (A100 9.7%, H100 5.1%), mem=+1.1MiB"
+  ]
+}

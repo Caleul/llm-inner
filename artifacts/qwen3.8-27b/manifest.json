@@ -1,0 +1,220 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-26T21:37:44.438Z",
+  "profileId": "qwen3_5_hybrid",
+  "checkpointDir": "/Users/caleul/Documents/Work/Projects/llm-inner/checkpoints/Qwen3.8-27B-original",
+  "model": {
+    "name": "qwen3.8-27b",
+    "slug": "qwen3.8-27b",
+    "family": "qwen3_5_hybrid"
+  },
+  "paths": {
+    "srcDir": "src",
+    "binDir": "bin",
+    "weightsDir": "model.weights",
+    "weightsBundle": "model.weights",
+    "engineSource": "src/engine.m",
+    "repackSource": "src/repack.c",
+    "engineBinary": "bin/engine",
+    "repackBinary": "bin/repack"
+  },
+  "spec": {
+    "modelName": "qwen3.8-27b",
+    "slug": "qwen3.8-27b",
+    "family": "qwen3_5_hybrid",
+    "numLayers": 64,
+    "hiddenSize": 5120,
+    "intermediateSize": 17408,
+    "vocabSize": 248320,
+    "rmsNormEps": 0.000001,
+    "l2NormEps": 0.000001,
+    "maxPositionEmbeddings": 262144,
+    "tieWordEmbeddings": false,
+    "layerTypes": [
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention",
+      "gated_deltanet",
+      "gated_deltanet",
+      "gated_deltanet",
+      "full_attention"
+    ],
+    "attention": {
+      "numQueryHeads": 24,
+      "numKvHeads": 4,
+      "headDim": 256,
+      "outputGate": true,
+      "ropeDim": 64,
+      "ropeTheta": 10000000
+    },
+    "deltaNet": {
+      "numKeyHeads": 16,
+      "numValueHeads": 48,
+      "headDim": 128,
+      "convKernelDim": 4
+    },
+    "mtp": {
+      "numLayers": 1,
+      "dedicatedEmbeddings": false
+    },
+    "quantization": {
+      "weightFormat": "superblock512_q4",
+      "lmHeadFormat": "exact_i8",
+      "embedFormat": "b8",
+      "superblockWeights": 512,
+      "superblockBytes": 272,
+      "mipsFineClusters": 2048
+    },
+    "chatTemplate": "chatml",
+    "toolProtocol": "qwen_xml",
+    "tokenizer": {
+      "kind": "hf-bpe",
+      "preTokenizerPattern": "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\s\\p{L}\\p{M}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+      "byteFallback": true
+    },
+    "tuning": {
+      "mode": "mtp3",
+      "lmhead": "exact_i8",
+      "maxCtx": 8192,
+      "prefillB": 256,
+      "prefixCache": 5,
+      "prewarmEffort": "lazy",
+      "experiments": {
+        "wideTreeSupermatrix": {
+          "enabled": true,
+          "maxVerifyBatch": 6,
+          "treeWidth": 4,
+          "treeDepth": 4,
+          "horizontalFusion": true,
+          "exactArithmetic": true
+        }
+      },
+      "options": {}
+    },
+    "eosTokenIds": [
+      248044,
+      248046
+    ]
+  },
+  "backend": {
+    "id": "metal",
+    "target": "darwin-arm64",
+    "capabilities": {
+      "dtypes": [
+        "f16",
+        "q4_sb512",
+        "b8_embed",
+        "q8_lmhead"
+      ],
+      "flashAttention": true,
+      "deltanet": true,
+      "mtp": true
+    },
+    "kernelPlan": [
+      "rmsnorm",
+      "sb512_gemv",
+      "sb512_epilogue_fusion",
+      "sb512_mma",
+      "flash_attention",
+      "deltanet",
+      "deltanet_chunkwise_wy",
+      "aot_zero_ulp_constants",
+      "swiglu",
+      "exact_i8_lmhead",
+      "sampling"
+    ]
+  },
+  "tokenizer": {
+    "kind": "hf-bpe",
+    "preTokenizerPattern": "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\s\\p{L}\\p{M}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+    "byteFallback": true,
+    "path": "tokenizer/tokenizer.json",
+    "specPath": "tokenizer/spec.json"
+  },
+  "chat": {
+    "format": "chatml",
+    "toolProtocol": "qwen_xml",
+    "templatePath": "chat/template.json",
+    "sourcePath": "chat/template.jinja"
+  },
+  "tuning": {
+    "mode": "mtp3",
+    "lmhead": "exact_i8",
+    "maxCtx": 8192,
+    "prefillB": 256,
+    "prefixCache": 5,
+    "prewarmEffort": "lazy",
+    "experiments": {
+      "wideTreeSupermatrix": {
+        "enabled": true,
+        "maxVerifyBatch": 6,
+        "treeWidth": 4,
+        "treeDepth": 4,
+        "horizontalFusion": true,
+        "exactArithmetic": true
+      }
+    },
+    "options": {}
+  },
+  "certification": {
+    "suite": "qwen3_5_hybrid-metal",
+    "exact": true
+  }
+}

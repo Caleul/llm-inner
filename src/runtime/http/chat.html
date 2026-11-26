@@ -1,0 +1,1138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chat</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0a0a0a;
+      --surface: #141414;
+      --surface-2: #1c1c1c;
+      --border: #262626;
+      --border-focus: #404040;
+      --text: #ededed;
+      --muted: #737373;
+      --subtle: #525252;
+      --user-bg: #1f1f1f;
+      --code-bg: #111111;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%; margin: 0; background: var(--bg); color: var(--text);
+      font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .app { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+    header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 24px; border-bottom: 1px solid #1a1a1a; flex-shrink: 0;
+    }
+    .title {
+      display: flex; align-items: center; gap: 9px;
+      font-size: 13px; font-weight: 500; color: #a3a3a3; letter-spacing: 0.01em;
+    }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--subtle); }
+    .dot.ok { background: #d4d4d4; }
+    button {
+      background: transparent; color: #a3a3a3; border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+      transition: background .15s, color .15s, border-color .15s;
+    }
+    button:hover:not(:disabled) { background: var(--surface-2); color: var(--text); border-color: var(--border-focus); }
+    button:disabled { opacity: .35; cursor: not-allowed; }
+    button.active { background: var(--surface-2); color: var(--text); border-color: var(--border-focus); }
+    button.send {
+      background: #e5e5e5; color: #0a0a0a; border-color: #e5e5e5; font-weight: 600;
+      padding: 7px 14px; font-size: 13px;
+    }
+    button.send:hover:not(:disabled) { background: #ffffff; border-color: #ffffff; color: #0a0a0a; }
+    button.stop {
+      background: var(--surface-2); color: var(--text); border-color: var(--border-focus);
+      padding: 7px 14px; font-size: 13px;
+    }
+    .workspace { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+    .chat-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    main { flex: 1; overflow-y: auto; padding: 28px 20px; }
+    .messages { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+    .empty {
+      margin: 22vh auto 0; text-align: center; color: var(--subtle); font-size: 15px; font-weight: 400;
+    }
+    .msg { display: flex; flex-direction: column; gap: 6px; }
+    .msg.user { align-items: flex-end; }
+    .msg.assistant { align-items: flex-start; }
+    .bubble { max-width: 85%; word-wrap: break-word; }
+    .msg.user .bubble {
+      background: var(--user-bg); border: 1px solid var(--border);
+      padding: 10px 15px; border-radius: 16px; border-bottom-right-radius: 4px;
+      white-space: pre-wrap; color: var(--text);
+    }
+    .msg.assistant .bubble { width: 100%; max-width: 100%; color: #e5e5e5; }
+    .bubble p { margin: 0 0 12px; }
+    .bubble p:last-child { margin-bottom: 0; }
+    .bubble code {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 5px;
+      padding: 1px 5px; font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #d4d4d4;
+    }
+    .bubble h1, .bubble h2, .bubble h3 { margin: 14px 0 8px; font-weight: 600; color: #f5f5f5; line-height: 1.3; }
+    .bubble h1 { font-size: 18px; }
+    .bubble h2 { font-size: 16px; }
+    .bubble h3 { font-size: 14px; }
+    .bubble ul, .bubble ol { margin: 0 0 12px; padding-left: 20px; }
+    .bubble li { margin: 3px 0; }
+    .code-card {
+      margin: 12px 0; border: 1px solid var(--border); border-radius: 12px;
+      background: var(--code-bg); overflow: hidden;
+    }
+    .code-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 7px 10px; background: #141414; border-bottom: 1px solid #1f1f1f;
+    }
+    .code-head-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .code-lang {
+      font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.06em; text-transform: uppercase;
+      color: #a3a3a3; background: #1c1c1c; border: 1px solid #262626;
+      padding: 3px 7px; border-radius: 6px;
+    }
+    .code-state { font-size: 11px; color: #737373; }
+    .code-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .code-tabs {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 7px;
+      overflow: hidden; background: #0d0d0d;
+    }
+    .code-tabs button {
+      border: 0; border-radius: 0; padding: 3px 9px; font-size: 11px; color: #737373;
+    }
+    .code-tabs button.active { background: #262626; color: #ededed; }
+    .code-act-btn { font-size: 11px; padding: 3px 8px; background: var(--surface); border-radius: 7px; }
+    .code-card pre {
+      margin: 0; padding: 14px; overflow: auto; max-height: 460px; background: var(--code-bg);
+      font: 13px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #d4d4d4;
+    }
+    .code-card pre code { background: none; border: 0; padding: 0; color: inherit; }
+    .preview-shell { background: #ffffff; position: relative; }
+    .preview-frame {
+      display: block; width: 100%; height: 420px; min-height: 220px; max-height: 75vh;
+      border: 0; background: #ffffff; resize: vertical;
+    }
+    .preview-modal {
+      position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.82);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
+    }
+    .preview-modal[hidden] { display: none; }
+    .preview-modal-box {
+      width: min(1160px, 96vw); height: min(86vh, 880px);
+      background: #141414; border: 1px solid #2e2e2e; border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    .preview-modal-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 14px; border-bottom: 1px solid #242424;
+    }
+    .preview-modal-frame { flex: 1; width: 100%; border: 0; background: #ffffff; }
+    .think-box {
+      margin: 0 0 12px; background: #111111; border: 1px solid #222222;
+      border-radius: 10px; padding: 8px 12px;
+    }
+    .think-box summary {
+      cursor: pointer; font-size: 12px; color: #8c8c8c; user-select: none; list-style: none;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .think-box summary::-webkit-details-marker { display: none; }
+    .think-box summary::before { content: "▸"; font-size: 11px; color: #737373; }
+    .think-box[open] summary::before { content: "▾"; }
+    .think-body {
+      margin-top: 8px; padding-top: 8px; border-top: 1px solid #1f1f1f;
+      font-size: 13px; line-height: 1.55; color: #8c8c8c; white-space: pre-wrap;
+    }
+    .meta { font-size: 11px; color: var(--subtle); }
+    .cursor::after { content: "▍"; margin-left: 2px; color: #a3a3a3; animation: blink 1s steps(1) infinite; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    footer { padding: 10px 20px 20px; flex-shrink: 0; }
+    .composer-shell { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
+    .composer {
+      display: flex; gap: 10px; align-items: flex-end;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px;
+      transition: border-color .15s;
+    }
+    .composer:focus-within { border-color: var(--border-focus); }
+    textarea#promptInput {
+      flex: 1; resize: none; border: 0; outline: 0; background: transparent; color: var(--text);
+      font: inherit; max-height: 180px; min-height: 24px; padding: 4px 2px;
+    }
+    textarea#promptInput::placeholder { color: var(--subtle); }
+
+    .quick-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+      padding: 0 2px;
+    }
+    .quick-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; font-size: 11px;
+      border: 1px solid var(--border); color: #8c8c8c; background: transparent;
+    }
+    .pill.on { background: #262626; color: #ededed; border-color: #404040; }
+    .seg {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 999px;
+      overflow: hidden; background: #111111;
+    }
+    .seg button {
+      border: 0; border-radius: 0; padding: 4px 9px; font-size: 11px; color: #737373;
+    }
+    .seg button.active { background: #262626; color: #ededed; }
+    .seg.disabled { opacity: 0.35; pointer-events: none; }
+    .quick-summary {
+      border: 0; padding: 4px 6px; font-size: 11px; color: #737373;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .quick-summary:hover:not(:disabled) { background: transparent; color: #d4d4d4; }
+
+    /* Collapsible monochrome side drawer (Opções + Métricas) */
+    aside.drawer {
+      width: 312px; flex-shrink: 0; border-left: 1px solid #1a1a1a; background: #0d0d0d;
+      overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 14px;
+      transition: width .18s ease, padding .18s ease, opacity .15s ease, border-color .15s ease;
+    }
+    aside.drawer.collapsed {
+      width: 0; padding: 0; border-left-color: transparent; opacity: 0; overflow: hidden; pointer-events: none;
+    }
+    .drawer-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .drawer-tabs {
+      display: inline-flex; border: 1px solid var(--border); border-radius: 8px;
+      overflow: hidden; background: var(--surface);
+    }
+    .drawer-tabs button {
+      border: 0; border-radius: 0; padding: 5px 10px; font-size: 11px; color: #737373;
+    }
+    .drawer-tabs button.active { background: #262626; color: #ededed; }
+    .drawer-pane { display: flex; flex-direction: column; gap: 12px; }
+    .drawer-pane[hidden] { display: none; }
+
+    .card {
+      background: var(--surface); border: 1px solid #1f1f1f; border-radius: 10px;
+      padding: 12px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-title {
+      font-size: 11px; font-weight: 600; color: var(--muted);
+      letter-spacing: 0.05em; text-transform: uppercase;
+    }
+    .kv {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      font-size: 12px; color: #a3a3a3;
+    }
+    .kv b {
+      color: var(--text); font-weight: 500;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    .field-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .field label { font-size: 12px; color: #a3a3a3; }
+    .field .val {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px; color: #ededed;
+    }
+    input[type="range"] { width: 100%; accent-color: #d4d4d4; cursor: pointer; }
+    input[type="number"], textarea.opt-area {
+      width: 100%; background: #0f0f0f; color: #ededed; border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 9px; font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+      outline: none;
+    }
+    textarea.opt-area { font-family: inherit; resize: vertical; min-height: 76px; }
+    input[type="number"]:focus, textarea.opt-area:focus { border-color: var(--border-focus); }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .bar-wrap { display: flex; flex-direction: column; gap: 4px; }
+    .bar-track { height: 4px; border-radius: 999px; background: #262626; overflow: hidden; }
+    .bar-fill { height: 100%; background: #d4d4d4; width: 0%; transition: width .25s ease; }
+
+    @media (max-width: 780px) {
+      aside.drawer { position: fixed; top: 53px; right: 0; bottom: 0; z-index: 20; width: 292px; }
+      aside.drawer.collapsed { width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="title">
+        <span id="statusDot" class="dot"></span>
+        <span id="modelName">...</span>
+      </div>
+      <div class="header-actions">
+        <button id="optionsBtn" type="button" aria-expanded="false">Opções</button>
+        <button id="metricsBtn" type="button" aria-expanded="false">Métricas</button>
+        <button id="clearBtn" type="button">Nova conversa</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <div class="chat-col">
+        <main id="scrollArea">
+          <div id="messages" class="messages">
+            <div id="emptyState" class="empty">Como posso ajudar?</div>
+          </div>
+        </main>
+
+        <footer>
+          <div class="composer-shell">
+            <form id="chatForm" class="composer">
+              <textarea id="promptInput" rows="1" placeholder="Mensagem..."></textarea>
+              <button id="sendBtn" class="send" type="submit">Enviar</button>
+              <button id="stopBtn" class="stop" type="button" hidden>Parar</button>
+            </form>
+            <div class="quick-bar">
+              <div class="quick-left">
+                <button id="quickThinkBtn" class="pill" type="button">Think: Off</button>
+                <div id="quickEffortSeg" class="seg disabled" role="group" aria-label="Nível de esforço">
+                  <button type="button" data-effort="low">Low</button>
+                  <button type="button" data-effort="medium">Med</button>
+                  <button type="button" data-effort="high">High</button>
+                </div>
+              </div>
+              <button id="quickSummaryBtn" class="quick-summary" type="button" title="Abrir opções">
+                temp 0.00 · 1024 tok
+              </button>
+            </div>
+          </div>
+        </footer>
+      </div>
+
+      <aside id="sideDrawer" class="drawer collapsed" aria-label="Painel lateral">
+        <div class="drawer-head">
+          <div class="drawer-tabs" role="tablist">
+            <button id="tabOptionsBtn" type="button" role="tab" aria-selected="false">Opções</button>
+            <button id="tabMetricsBtn" type="button" role="tab" aria-selected="false">Métricas</button>
+          </div>
+          <button id="closeDrawerBtn" type="button" style="padding:4px 9px;font-size:11px;">Fechar</button>
+        </div>
+
+        <div id="paneOptions" class="drawer-pane" hidden>
+          <div class="card">
+            <div class="card-title">Raciocínio</div>
+            <div class="field-row">
+              <label for="optThinkBtn">Think</label>
+              <button id="optThinkBtn" class="pill" type="button">Off</button>
+            </div>
+            <div class="field">
+              <div class="field-row">
+                <label>Effort</label>
+                <span id="optEffortVal" class="val">off</span>
+              </div>
+              <div id="optEffortSeg" class="seg disabled" style="width:100%;">
+                <button type="button" data-effort="low" style="flex:1;">Low</button>
+                <button type="button" data-effort="medium" style="flex:1;">Medium</button>
+                <button type="button" data-effort="high" style="flex:1;">High</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Amostragem</div>
+            <div class="field">
+              <div class="field-row">
+                <label for="optTemp">Temperatura</label>
+                <span id="optTempVal" class="val">0.00</span>
+              </div>
+              <input id="optTemp" type="range" min="0" max="2" step="0.05" value="0" />
+            </div>
+            <div class="field">
+              <div class="field-row">
+                <label for="optTopP">Top-P</label>
+                <span id="optTopPVal" class="val">1.00</span>
+              </div>
+              <input id="optTopP" type="range" min="0.05" max="1" step="0.05" value="1" />
+            </div>
+            <div class="grid-2">
+              <div class="field">
+                <label for="optTopK">Top-K (0=off)</label>
+                <input id="optTopK" type="number" min="0" max="1000" step="1" value="0" />
+              </div>
+              <div class="field">
+                <label for="optMaxTok">Máx. tokens</label>
+                <input id="optMaxTok" type="number" min="32" max="8192" step="64" value="1024" />
+              </div>
+            </div>
+            <div class="field">
+              <label for="optSeed">Seed (opcional)</label>
+              <input id="optSeed" type="number" min="0" step="1" placeholder="Aleatória" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">System prompt</div>
+            <textarea id="optSystem" class="opt-area" placeholder="Instruções opcionais do sistema..."></textarea>
+            <button id="resetOptsBtn" type="button" style="width:100%;">Restaurar padrão</button>
+          </div>
+        </div>
+
+        <div id="paneMetrics" class="drawer-pane" hidden>
+          <div class="card">
+            <div class="card-title">Última geração</div>
+            <div class="kv"><span>Velocidade</span><b id="mTokSec">—</b></div>
+            <div class="kv"><span>TTFT (prefill)</span><b id="mTtft">—</b></div>
+            <div class="kv"><span>Decode</span><b id="mDecMs">—</b></div>
+            <div class="kv"><span>Tempo total</span><b id="mTotalMs">—</b></div>
+            <div class="kv"><span>Tokens (in / out)</span><b id="mTokens">—</b></div>
+            <div class="kv"><span>MTP tok/step</span><b id="mTokStep">—</b></div>
+            <div class="kv"><span>Cache prefixo</span><b id="mCache">—</b></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">GPU · <span id="mGpuName">—</span></div>
+            <div class="bar-wrap">
+              <div class="kv"><span>Uso GPU</span><b id="mGpuUtil">—</b></div>
+              <div class="bar-track"><div id="mGpuBar" class="bar-fill"></div></div>
+            </div>
+            <div class="kv"><span>Memória alocada</span><b id="mGpuAlloc">—</b></div>
+            <div class="kv"><span>Em uso agora</span><b id="mGpuInUse">—</b></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Engine C/Metal</div>
+            <div class="kv"><span>RAM (RSS)</span><b id="mEngRss">—</b></div>
+            <div class="kv"><span>Travada (mlock)</span><b id="mEngLock">—</b></div>
+            <div class="kv"><span>CPU processo</span><b id="mEngCpu">—</b></div>
+            <div class="kv"><span>Modo</span><b id="mEngMode">—</b></div>
+            <div class="kv"><span>Pesos / Residency</span><b id="mEngRes">—</b></div>
+            <div class="kv"><span>Contexto máx.</span><b id="mEngCtx">—</b></div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Sistema (macOS)</div>
+            <div class="bar-wrap">
+              <div class="kv"><span>RAM sistema</span><b id="mSysRam">—</b></div>
+              <div class="bar-track"><div id="mSysRamBar" class="bar-fill"></div></div>
+            </div>
+            <div class="kv"><span>Wired / Compressor</span><b id="mSysWired">—</b></div>
+            <div class="kv"><span>Swap</span><b id="mSysSwap">—</b></div>
+            <div class="kv"><span>CPU load (1m)</span><b id="mSysLoad">—</b></div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <div id="previewModal" class="preview-modal" hidden>
+    <div class="preview-modal-box" role="dialog" aria-modal="true" aria-label="Visualização HTML">
+      <div class="preview-modal-head">
+        <span id="previewModalTitle" class="code-lang">HTML PREVIEW</span>
+        <button id="closePreviewModalBtn" type="button">Fechar (Esc)</button>
+      </div>
+      <iframe id="previewModalFrame" class="preview-modal-frame" sandbox="allow-scripts"></iframe>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = location.protocol.startsWith("http")
+      ? `${location.origin}/v1`
+      : "http://127.0.0.1:8080/v1";
+
+    const STORAGE_KEY = "llm_inner_chat_opts_v1";
+    const DEFAULT_OPTS = {
+      thinking: false,
+      effort: "medium",
+      temperature: 0,
+      topP: 1,
+      topK: 0,
+      maxTokens: 1024,
+      seed: "",
+      systemPrompt: "",
+    };
+
+    const $ = (id) => document.getElementById(id);
+    const statusDot = $("statusDot");
+    const modelNameEl = $("modelName");
+    const messagesEl = $("messages");
+    const emptyState = $("emptyState");
+    const scrollArea = $("scrollArea");
+    const form = $("chatForm");
+    const input = $("promptInput");
+    const sendBtn = $("sendBtn");
+    const stopBtn = $("stopBtn");
+    const clearBtn = $("clearBtn");
+    const optionsBtn = $("optionsBtn");
+    const metricsBtn = $("metricsBtn");
+    const sideDrawer = $("sideDrawer");
+    const tabOptionsBtn = $("tabOptionsBtn");
+    const tabMetricsBtn = $("tabMetricsBtn");
+    const closeDrawerBtn = $("closeDrawerBtn");
+    const paneOptions = $("paneOptions");
+    const paneMetrics = $("paneMetrics");
+    const quickThinkBtn = $("quickThinkBtn");
+    const quickEffortSeg = $("quickEffortSeg");
+    const quickSummaryBtn = $("quickSummaryBtn");
+    const optThinkBtn = $("optThinkBtn");
+    const optEffortSeg = $("optEffortSeg");
+    const optEffortVal = $("optEffortVal");
+    const optTemp = $("optTemp");
+    const optTempVal = $("optTempVal");
+    const optTopP = $("optTopP");
+    const optTopPVal = $("optTopPVal");
+    const optTopK = $("optTopK");
+    const optMaxTok = $("optMaxTok");
+    const optSeed = $("optSeed");
+    const optSystem = $("optSystem");
+    const resetOptsBtn = $("resetOptsBtn");
+
+    let activeModel = "";
+    let history = [];
+    let abortCtrl = null;
+    let metricsTimer = null;
+    let drawerTab = null;
+
+    function loadOpts() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? { ...DEFAULT_OPTS, ...JSON.parse(raw) } : { ...DEFAULT_OPTS };
+      } catch {
+        return { ...DEFAULT_OPTS };
+      }
+    }
+
+    let opts = loadOpts();
+
+    function saveOpts() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(opts)); } catch {}
+    }
+
+    function syncOptionsUi() {
+      quickThinkBtn.textContent = opts.thinking ? "Think: On" : "Think: Off";
+      quickThinkBtn.classList.toggle("on", opts.thinking);
+      optThinkBtn.textContent = opts.thinking ? "On" : "Off";
+      optThinkBtn.classList.toggle("on", opts.thinking);
+
+      quickEffortSeg.classList.toggle("disabled", !opts.thinking);
+      optEffortSeg.classList.toggle("disabled", !opts.thinking);
+      optEffortVal.textContent = opts.thinking ? opts.effort : "off";
+
+      document.querySelectorAll("[data-effort]").forEach((btn) => {
+        btn.classList.toggle("active", opts.thinking && btn.dataset.effort === opts.effort);
+      });
+
+      optTemp.value = String(opts.temperature);
+      optTempVal.textContent = Number(opts.temperature).toFixed(2);
+      optTopP.value = String(opts.topP);
+      optTopPVal.textContent = Number(opts.topP).toFixed(2);
+      optTopK.value = String(opts.topK);
+      optMaxTok.value = String(opts.maxTokens);
+      optSeed.value = String(opts.seed ?? "");
+      optSystem.value = opts.systemPrompt || "";
+
+      const parts = [`temp ${Number(opts.temperature).toFixed(2)}`, `${opts.maxTokens} tok`];
+      if (opts.topK > 0) parts.push(`k=${opts.topK}`);
+      if (opts.topP < 1) parts.push(`p=${Number(opts.topP).toFixed(2)}`);
+      if (opts.systemPrompt.trim()) parts.push("sys");
+      quickSummaryBtn.textContent = parts.join(" · ");
+    }
+
+    function toggleThinking() {
+      opts.thinking = !opts.thinking;
+      if (opts.thinking && opts.maxTokens < 2048) {
+        opts.maxTokens = opts.effort === "high" ? 4096 : (opts.effort === "low" ? 1024 : 2048);
+      }
+      saveOpts();
+      syncOptionsUi();
+    }
+
+    function setEffort(level) {
+      opts.thinking = true;
+      opts.effort = level;
+      if (level === "low") opts.maxTokens = 1024;
+      else if (level === "medium") opts.maxTokens = 2048;
+      else if (level === "high") opts.maxTokens = 4096;
+      saveOpts();
+      syncOptionsUi();
+    }
+
+    quickThinkBtn.addEventListener("click", toggleThinking);
+    optThinkBtn.addEventListener("click", toggleThinking);
+    document.querySelectorAll("[data-effort]").forEach((btn) => {
+      btn.addEventListener("click", () => setEffort(btn.dataset.effort));
+    });
+
+    optTemp.addEventListener("input", () => {
+      opts.temperature = Number(optTemp.value);
+      saveOpts();
+      syncOptionsUi();
+    });
+    optTopP.addEventListener("input", () => {
+      opts.topP = Number(optTopP.value);
+      saveOpts();
+      syncOptionsUi();
+    });
+    optTopK.addEventListener("change", () => {
+      opts.topK = Math.max(0, Math.min(1000, Math.floor(Number(optTopK.value) || 0)));
+      saveOpts();
+      syncOptionsUi();
+    });
+    optMaxTok.addEventListener("change", () => {
+      opts.maxTokens = Math.max(32, Math.min(8192, Math.floor(Number(optMaxTok.value) || 1024)));
+      saveOpts();
+      syncOptionsUi();
+    });
+    optSeed.addEventListener("change", () => {
+      const raw = optSeed.value.trim();
+      opts.seed = raw === "" ? "" : String(Math.max(0, Math.floor(Number(raw) || 0)));
+      saveOpts();
+      syncOptionsUi();
+    });
+    optSystem.addEventListener("input", () => {
+      opts.systemPrompt = optSystem.value;
+      saveOpts();
+      syncOptionsUi();
+    });
+    resetOptsBtn.addEventListener("click", () => {
+      opts = { ...DEFAULT_OPTS };
+      saveOpts();
+      syncOptionsUi();
+    });
+
+    function escapeHtml(str) {
+      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function splitThink(raw) {
+      const src = raw || "";
+      const openIdx = src.indexOf("<think>");
+      if (openIdx !== -1) {
+        const afterOpen = src.slice(openIdx + 7);
+        const closeIdx = afterOpen.indexOf("</think>");
+        if (closeIdx === -1) {
+          return { thought: afterOpen.trim(), answer: src.slice(0, openIdx).trim(), thinkingOpen: true };
+        }
+        return {
+          thought: afterOpen.slice(0, closeIdx).trim(),
+          answer: (src.slice(0, openIdx) + afterOpen.slice(closeIdx + 8)).trimStart(),
+          thinkingOpen: false,
+        };
+      }
+      const closeOnly = src.indexOf("</think>");
+      if (closeOnly !== -1) {
+        return {
+          thought: src.slice(0, closeOnly).trim(),
+          answer: src.slice(closeOnly + 8).trimStart(),
+          thinkingOpen: false,
+        };
+      }
+      return { thought: "", answer: src, thinkingOpen: false };
+    }
+
+    const bubbleState = new WeakMap();
+    const previewModal = $("previewModal");
+    const previewModalFrame = $("previewModalFrame");
+    const previewModalTitle = $("previewModalTitle");
+    const closePreviewModalBtn = $("closePreviewModalBtn");
+
+    function closePreviewModal() {
+      previewModal.hidden = true;
+      previewModalFrame.srcdoc = "";
+    }
+    closePreviewModalBtn.addEventListener("click", closePreviewModal);
+    previewModal.addEventListener("click", (e) => {
+      if (e.target === previewModal) closePreviewModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !previewModal.hidden) closePreviewModal();
+    });
+
+    function isPreviewableBlock(lang, code) {
+      const l = (lang || "").toLowerCase();
+      if (l === "html" || l === "htm" || l === "svg") return true;
+      const head = (code || "").trimStart().slice(0, 120).toLowerCase();
+      return head.startsWith("<!doctype html") || head.startsWith("<html") || head.startsWith("<svg");
+    }
+
+    function buildPreviewDoc(lang, code) {
+      const trimmed = (code || "").trim();
+      if ((lang || "").toLowerCase() === "svg" || trimmed.toLowerCase().startsWith("<svg")) {
+        return `<!doctype html><html><head><meta charset="utf-8"/><style>html,body{margin:0;height:100%;display:grid;place-items:center;background:#111;}</style></head><body>${trimmed}</body></html>`;
+      }
+      if (/<!doctype|<html/i.test(trimmed)) return trimmed;
+      return `<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><style>body{margin:16px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;}</style></head><body>${trimmed}</body></html>`;
+    }
+
+    function splitFencedBlocks(text) {
+      const parts = [];
+      const src = text || "";
+      let i = 0;
+      while (i < src.length) {
+        const openIdx = src.indexOf("```", i);
+        if (openIdx === -1) {
+          parts.push({ type: "text", text: src.slice(i) });
+          break;
+        }
+        if (openIdx > i) {
+          parts.push({ type: "text", text: src.slice(i, openIdx) });
+        }
+        let cursor = openIdx + 3;
+        let lang = "";
+        const langMatch = src.slice(cursor).match(/^([a-zA-Z0-9_+-]+)(?=[\s<]|$)/);
+        if (langMatch) {
+          lang = langMatch[1];
+          cursor += lang.length;
+        }
+        if (src[cursor] === "\r") cursor += 1;
+        if (src[cursor] === "\n") cursor += 1;
+        else if (src[cursor] === " ") cursor += 1;
+
+        const closeIdx = src.indexOf("```", cursor);
+        if (closeIdx === -1) {
+          parts.push({ type: "code", lang, code: src.slice(cursor), closed: false });
+          break;
+        }
+        parts.push({
+          type: "code",
+          lang,
+          code: src.slice(cursor, closeIdx).replace(/\n$/, ""),
+          closed: true,
+        });
+        i = closeIdx + 3;
+        if (src[i] === "\r") i += 1;
+        if (src[i] === "\n") i += 1;
+      }
+      return parts;
+    }
+
+    function renderInlineText(text) {
+      let html = escapeHtml(text)
+        .replace(/`([^`\n]+)`/g, "<code>$1</code>")
+        .replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
+        .replace(/\*([^*\n]+)\*/g, "<em>$1</em>");
+
+      return html
+        .split(/\n{2,}/)
+        .map((block) => block.trim())
+        .filter(Boolean)
+        .map((block) => {
+          if (/^###\s+/.test(block)) return `<h3>${block.replace(/^###\s+/, "")}</h3>`;
+          if (/^##\s+/.test(block)) return `<h2>${block.replace(/^##\s+/, "")}</h2>`;
+          if (/^#\s+/.test(block)) return `<h1>${block.replace(/^#\s+/, "")}</h1>`;
+          const lines = block.split("\n");
+          if (lines.every((l) => /^[-*]\s+/.test(l.trim()))) {
+            return `<ul>${lines.map((l) => `<li>${l.trim().replace(/^[-*]\s+/, "")}</li>`).join("")}</ul>`;
+          }
+          return `<p>${lines.join("<br />")}</p>`;
+        })
+        .join("");
+    }
+
+    function renderAssistantBubble(bubble, raw, isStreaming = false) {
+      let st = bubbleState.get(bubble);
+      if (!st) {
+        st = { modes: new Map(), codes: new Map(), thinkOpen: null };
+        bubbleState.set(bubble, st);
+      }
+      const prevDetails = bubble.querySelector("details.think-box");
+      if (prevDetails) st.thinkOpen = prevDetails.open;
+
+      const { thought, answer, thinkingOpen } = splitThink(raw);
+      let html = "";
+      if (thought || thinkingOpen) {
+        const isOpen = st.thinkOpen !== null ? st.thinkOpen : thinkingOpen;
+        const label = thinkingOpen ? "Pensando…" : "Pensamento";
+        html += `<details class="think-box"${isOpen ? " open" : ""}><summary>${label}</summary><div class="think-body">${escapeHtml(thought || "…")}</div></details>`;
+      }
+
+      const parts = splitFencedBlocks(answer);
+      let codeIdx = 0;
+      const pendingFrames = [];
+
+      for (const part of parts) {
+        if (part.type === "text") {
+          html += renderInlineText(part.text);
+          continue;
+        }
+        const idx = codeIdx++;
+        st.codes.set(idx, { lang: part.lang, code: part.code });
+        const previewable = isPreviewableBlock(part.lang, part.code);
+        const canAutoPreview = previewable && (part.closed || !isStreaming);
+        const mode = st.modes.get(idx) ?? (canAutoPreview ? "preview" : "code");
+        const langLabel = (part.lang || (previewable ? "html" : "code")).toUpperCase();
+        const stateTag = !part.closed && isStreaming
+          ? `<span class="code-state">gerando…</span>`
+          : (!part.closed && !isStreaming ? `<span class="code-state">parcial</span>` : "");
+
+        const tabsHtml = previewable
+          ? `<div class="code-tabs" role="tablist">`
+            + `<button type="button" class="tab-mode-btn${mode === "preview" ? " active" : ""}" data-block="${idx}" data-mode="preview">Preview</button>`
+            + `<button type="button" class="tab-mode-btn${mode === "code" ? " active" : ""}" data-block="${idx}" data-mode="code">Código</button>`
+            + `</div>`
+            + `<button class="code-act-btn expand-btn" type="button" data-block="${idx}">Expandir</button>`
+          : "";
+
+        const bodyHtml = previewable && mode === "preview"
+          ? `<div class="preview-shell"><iframe class="preview-frame" data-block="${idx}" sandbox="allow-scripts"></iframe></div>`
+          : `<pre><code>${escapeHtml(part.code)}</code></pre>`;
+
+        if (previewable && mode === "preview") {
+          pendingFrames.push({ idx, doc: buildPreviewDoc(part.lang, part.code) });
+        }
+
+        html += `<div class="code-card" data-block="${idx}">`
+          + `<div class="code-head">`
+          + `<div class="code-head-left"><span class="code-lang">${escapeHtml(langLabel)}</span>${stateTag}</div>`
+          + `<div class="code-actions">${tabsHtml}<button class="code-act-btn copy-btn" type="button" data-block="${idx}">Copiar</button></div>`
+          + `</div>`
+          + bodyHtml
+          + `</div>`;
+      }
+
+      bubble.innerHTML = html || (thought || thinkingOpen ? "" : "<p></p>");
+      for (const f of pendingFrames) {
+        const frame = bubble.querySelector(`iframe.preview-frame[data-block="${f.idx}"]`);
+        if (frame) frame.srcdoc = f.doc;
+      }
+    }
+
+    function renderGenerationMetrics(gen) {
+      if (!gen) return;
+      const pref = Number(gen.prefillMs ?? gen.prefill_ms ?? 0);
+      const dec = Number(gen.decodeMs ?? gen.decode_ms ?? 0);
+      const tps = Number(gen.decodeTokSec ?? gen.decode_tok_per_sec ?? 0);
+      const step = Number(gen.meanTokPerStep ?? gen.mean_tok_per_step ?? 0);
+      const pTok = gen.promptTokens ?? gen.prompt_tokens ?? 0;
+      const cTok = gen.completionTokens ?? gen.completion_tokens ?? 0;
+      $("mTokSec").textContent = tps > 0 ? `${tps.toFixed(1)} tok/s` : "—";
+      $("mTtft").textContent = pref > 0 ? `${(pref / 1000).toFixed(2)} s` : "—";
+      $("mDecMs").textContent = dec > 0 ? `${(dec / 1000).toFixed(2)} s` : "—";
+      $("mTotalMs").textContent = (pref + dec) > 0 ? `${((pref + dec) / 1000).toFixed(2)} s` : "—";
+      $("mTokens").textContent = cTok > 0 ? `${pTok} / ${cTok}` : "—";
+      $("mTokStep").textContent = step > 0 ? step.toFixed(2) : "—";
+      const cMode = gen.cacheMode ?? gen.cache_mode ?? "none";
+      const cCached = Number(gen.cachedTokens ?? gen.cached_tokens ?? 0);
+      $("mCache").textContent = cCached > 0 ? `${cMode} (${cCached} tok)` : cMode;
+    }
+
+    async function refreshMetrics() {
+      try {
+        const res = await fetch(`${API_BASE}/metrics`);
+        if (!res.ok) return;
+        const m = await res.json();
+        const eng = m.engine || {};
+        const gpu = m.gpu || {};
+        const sys = m.system || {};
+
+        $("mGpuName").textContent = gpu.model || "GPU";
+        const gpuPct = Math.min(100, Math.max(0, Number(gpu.utilizationPct || 0)));
+        $("mGpuUtil").textContent = `${gpuPct}%`;
+        $("mGpuBar").style.width = `${gpuPct}%`;
+        $("mGpuAlloc").textContent = `${Number(gpu.allocMemGB || 0).toFixed(1)} GB`;
+        $("mGpuInUse").textContent = `${Number(gpu.inUseMemGB || 0).toFixed(2)} GB`;
+
+        $("mEngRss").textContent = `${Number(eng.rssGB || 0).toFixed(2)} GB`;
+        $("mEngLock").textContent = eng.mlock ? `on (${Number(eng.lockedGB || 0).toFixed(2)} GB)` : "off";
+        $("mEngCpu").textContent = `${Number(eng.cpuPct || 0).toFixed(1)}%`;
+        $("mEngMode").textContent = `${eng.mode || "—"} · ${eng.lmhead || "—"}`;
+        $("mEngRes").textContent = `${eng.weights || "—"} · ${eng.residency || "—"}`;
+        $("mEngCtx").textContent = eng.maxCtx ? `${eng.maxCtx} tok` : "—";
+
+        const ramPct = sys.totalGB > 0 ? Math.min(100, (sys.usedGB / sys.totalGB) * 100) : 0;
+        $("mSysRam").textContent = `${Number(sys.usedGB || 0).toFixed(1)} / ${Number(sys.totalGB || 0).toFixed(0)} GB`;
+        $("mSysRamBar").style.width = `${ramPct.toFixed(0)}%`;
+        $("mSysWired").textContent = `${Number(sys.wiredGB || 0).toFixed(1)} / ${Number(sys.compressorGB || 0).toFixed(1)} GB`;
+        $("mSysSwap").textContent = `${Number(sys.swapUsedGB || 0).toFixed(1)} / ${Number(sys.swapTotalGB || 0).toFixed(1)} GB`;
+        $("mSysLoad").textContent = `${Number(sys.loadAvg1m || 0).toFixed(2)} (${sys.cpuCores || 0}c)`;
+
+        if (m.lastGeneration) renderGenerationMetrics(m.lastGeneration);
+      } catch {}
+    }
+
+    function openDrawer(tab) {
+      if (drawerTab === tab && !sideDrawer.classList.contains("collapsed")) {
+        closeDrawer();
+        return;
+      }
+      drawerTab = tab;
+      sideDrawer.classList.remove("collapsed");
+      paneOptions.hidden = tab !== "options";
+      paneMetrics.hidden = tab !== "metrics";
+      optionsBtn.classList.toggle("active", tab === "options");
+      metricsBtn.classList.toggle("active", tab === "metrics");
+      optionsBtn.setAttribute("aria-expanded", String(tab === "options"));
+      metricsBtn.setAttribute("aria-expanded", String(tab === "metrics"));
+      tabOptionsBtn.classList.toggle("active", tab === "options");
+      tabMetricsBtn.classList.toggle("active", tab === "metrics");
+      tabOptionsBtn.setAttribute("aria-selected", String(tab === "options"));
+      tabMetricsBtn.setAttribute("aria-selected", String(tab === "metrics"));
+
+      if (metricsTimer) {
+        clearInterval(metricsTimer);
+        metricsTimer = null;
+      }
+      if (tab === "metrics") {
+        refreshMetrics();
+        metricsTimer = setInterval(refreshMetrics, 1500);
+      }
+    }
+
+    function closeDrawer() {
+      drawerTab = null;
+      sideDrawer.classList.add("collapsed");
+      optionsBtn.classList.remove("active");
+      metricsBtn.classList.remove("active");
+      optionsBtn.setAttribute("aria-expanded", "false");
+      metricsBtn.setAttribute("aria-expanded", "false");
+      if (metricsTimer) {
+        clearInterval(metricsTimer);
+        metricsTimer = null;
+      }
+    }
+
+    optionsBtn.addEventListener("click", () => openDrawer("options"));
+    metricsBtn.addEventListener("click", () => openDrawer("metrics"));
+    quickSummaryBtn.addEventListener("click", () => openDrawer("options"));
+    tabOptionsBtn.addEventListener("click", () => openDrawer("options"));
+    tabMetricsBtn.addEventListener("click", () => openDrawer("metrics"));
+    closeDrawerBtn.addEventListener("click", closeDrawer);
+
+    messagesEl.addEventListener("click", (e) => {
+      const bubble = e.target.closest(".bubble");
+      const st = bubble ? bubbleState.get(bubble) : null;
+
+      const tabBtn = e.target.closest(".tab-mode-btn");
+      if (tabBtn && bubble && st) {
+        const idx = Number(tabBtn.dataset.block);
+        const mode = tabBtn.dataset.mode;
+        st.modes.set(idx, mode);
+        const card = tabBtn.closest(".code-card");
+        const entry = st.codes.get(idx);
+        if (card && entry) {
+          card.querySelectorAll(".tab-mode-btn").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+          const oldBody = card.querySelector(".preview-shell, pre");
+          if (oldBody) oldBody.remove();
+          if (mode === "preview") {
+            const shell = document.createElement("div");
+            shell.className = "preview-shell";
+            const frame = document.createElement("iframe");
+            frame.className = "preview-frame";
+            frame.dataset.block = String(idx);
+            frame.setAttribute("sandbox", "allow-scripts");
+            frame.srcdoc = buildPreviewDoc(entry.lang, entry.code);
+            shell.appendChild(frame);
+            card.appendChild(shell);
+          } else {
+            const pre = document.createElement("pre");
+            const codeEl = document.createElement("code");
+            codeEl.textContent = entry.code;
+            pre.appendChild(codeEl);
+            card.appendChild(pre);
+          }
+        }
+        return;
+      }
+
+      const expBtn = e.target.closest(".expand-btn");
+      if (expBtn && st) {
+        const idx = Number(expBtn.dataset.block);
+        const entry = st.codes.get(idx);
+        if (entry) {
+          previewModalTitle.textContent = `${(entry.lang || "html").toUpperCase()} PREVIEW`;
+          previewModalFrame.srcdoc = buildPreviewDoc(entry.lang, entry.code);
+          previewModal.hidden = false;
+        }
+        return;
+      }
+
+      const copyBtn = e.target.closest(".copy-btn");
+      if (copyBtn) {
+        const idx = Number(copyBtn.dataset.block);
+        const code = st?.codes.get(idx)?.code ?? copyBtn.closest(".code-card")?.querySelector("code")?.textContent ?? "";
+        navigator.clipboard?.writeText(code);
+        copyBtn.textContent = "Copiado";
+        setTimeout(() => { copyBtn.textContent = "Copiar"; }, 1200);
+      }
+    });
+
+    function scrollToBottom() {
+      scrollArea.scrollTop = scrollArea.scrollHeight;
+    }
+
+    function appendMessage(role, content) {
+      emptyState.hidden = true;
+      const wrap = document.createElement("div");
+      wrap.className = `msg ${role}`;
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      if (role === "user") bubble.textContent = content;
+      else renderAssistantBubble(bubble, content);
+      wrap.appendChild(bubble);
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      wrap.appendChild(meta);
+      messagesEl.appendChild(wrap);
+      scrollToBottom();
+      return { bubble, meta };
+    }
+
+    function setBusy(busy) {
+      sendBtn.hidden = busy;
+      stopBtn.hidden = !busy;
+      input.disabled = busy;
+      clearBtn.disabled = busy;
+      if (!busy) input.focus();
+    }
+
+    async function checkModel() {
+      try {
+        const res = await fetch(`${API_BASE}/models`);
+        const data = await res.json();
+        activeModel = data?.data?.[0]?.id || activeModel;
+        modelNameEl.textContent = activeModel;
+        statusDot.className = "dot ok";
+      } catch {
+        modelNameEl.textContent = "offline";
+        statusDot.className = "dot";
+      }
+    }
+
+    async function sendPrompt(text) {
+      history.push({ role: "user", content: text });
+      appendMessage("user", text);
+      const ui = appendMessage("assistant", "");
+      ui.bubble.classList.add("cursor");
+      setBusy(true);
+
+      abortCtrl = new AbortController();
+      let firstTokenAt = 0;
+      let chunks = 0;
+      let acc = "";
+      let finalTimings = null;
+      let finalUsage = null;
+      let rafId = 0;
+      const scheduleRender = () => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          renderAssistantBubble(ui.bubble, acc, true);
+          scrollToBottom();
+        });
+      };
+
+      const reqMessages = opts.systemPrompt.trim()
+        ? [{ role: "system", content: opts.systemPrompt.trim() }, ...history]
+        : history;
+
+      const payload = {
+        model: activeModel,
+        messages: reqMessages,
+        stream: true,
+        temperature: Number(opts.temperature),
+        top_p: Number(opts.topP),
+        max_tokens: Number(opts.maxTokens),
+        enable_thinking: Boolean(opts.thinking),
+        reasoning_effort: opts.thinking ? opts.effort : "off",
+      };
+      if (opts.topK > 0) payload.top_k = Number(opts.topK);
+      if (opts.seed !== "" && Number.isFinite(Number(opts.seed))) payload.seed = Number(opts.seed);
+
+      try {
+        const res = await fetch(`${API_BASE}/chat/completions`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: abortCtrl.signal,
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split("\n");
+          buffer = lines.pop() || "";
+
+          for (const rawLine of lines) {
+            const line = rawLine.trim();
+            if (!line.startsWith("data:")) continue;
+            const data = line.slice(5).trim();
+            if (data === "[DONE]") continue;
+            let parsed;
+            try { parsed = JSON.parse(data); } catch { continue; }
+            if (parsed?.timings) finalTimings = parsed.timings;
+            if (parsed?.usage) finalUsage = parsed.usage;
+            const delta = parsed?.choices?.[0]?.delta?.content;
+            if (delta) {
+              if (!firstTokenAt) firstTokenAt = performance.now();
+              chunks += 1;
+              acc += delta;
+              scheduleRender();
+            }
+          }
+        }
+        if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+        renderAssistantBubble(ui.bubble, acc, false);
+        scrollToBottom();
+        const cleaned = splitThink(acc).answer || acc;
+        history.push({ role: "assistant", content: cleaned });
+        if (finalTimings) {
+          renderGenerationMetrics({ ...finalTimings, ...(finalUsage || {}) });
+          const cacheTag = Number(finalTimings.cached_tokens || 0) > 0
+            ? ` · cache ${finalTimings.cache_mode}(${finalTimings.cached_tokens})`
+            : "";
+          ui.meta.textContent = `${Number(finalTimings.decode_tok_per_sec || 0).toFixed(1)} tok/s · ${(Number(finalTimings.prefill_ms || 0) / 1000).toFixed(2)}s TTFT${cacheTag}`;
+        } else if (chunks > 1) {
+          const decMs = firstTokenAt ? Math.max(1, performance.now() - firstTokenAt) : 1;
+          ui.meta.textContent = `${(((chunks - 1) * 1000) / decMs).toFixed(1)} tok/s`;
+        }
+        if (drawerTab === "metrics" && !sideDrawer.classList.contains("collapsed")) refreshMetrics();
+      } catch (err) {
+        if (err.name === "AbortError") {
+          if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+          if (acc) renderAssistantBubble(ui.bubble, acc, false);
+          const cleaned = splitThink(acc).answer || acc;
+          if (cleaned) history.push({ role: "assistant", content: cleaned });
+        } else {
+          ui.bubble.innerHTML = `<p style="color:#a3a3a3">Erro: ${escapeHtml(String(err.message || err))}</p>`;
+          history.pop();
+        }
+      } finally {
+        ui.bubble.classList.remove("cursor");
+        abortCtrl = null;
+        setBusy(false);
+      }
+    }
+
+    input.addEventListener("input", () => {
+      input.style.height = "auto";
+      input.style.height = `${Math.min(input.scrollHeight, 180)}px`;
+    });
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (!text || abortCtrl) return;
+      input.value = "";
+      input.style.height = "auto";
+      sendPrompt(text);
+    });
+
+    stopBtn.addEventListener("click", () => abortCtrl?.abort());
+    clearBtn.addEventListener("click", () => {
+      history = [];
+      messagesEl.querySelectorAll(".msg").forEach((n) => n.remove());
+      emptyState.hidden = false;
+      input.focus();
+    });
+
+    syncOptionsUi();
+    checkModel();
+    input.focus();
+  </script>
+</body>
+</html>

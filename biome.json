@@ -1,0 +1,64 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.4/schema.json",
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "complexity": {
+        "noStaticOnlyClass": "off",
+        "noUselessStringConcat": "error"
+      },
+      "style": {
+        "useImportType": "off",
+        "noParameterAssign": "off",
+        "useNamingConvention": "off",
+        "noNonNullAssertion": "error",
+        "useBlockStatements": "error",
+        "useTemplate": "error"
+      },
+      "suspicious": {
+        "noExplicitAny": "error"
+      },
+      "correctness": {
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      }
+    }
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineEnding": "lf",
+    "lineWidth": 100
+  },
+  "javascript": {
+    "parser": {
+      "unsafeParameterDecoratorsEnabled": true
+    },
+    "formatter": {
+      "quoteStyle": "single",
+      "trailingCommas": "all",
+      "semicolons": "always"
+    }
+  },
+  "files": {
+    "maxSize": 4194304,
+    "ignoreUnknown": true,
+    "includes": [
+      "**",
+      "!node_modules",
+      "!artifacts",
+      "!checkpoints",
+      "!skills",
+      "!src/runtime/http/chat.html"
+    ]
+  }
+}
