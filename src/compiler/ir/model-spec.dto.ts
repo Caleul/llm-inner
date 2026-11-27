@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { CHAT_TEMPLATE_KINDS, TOOL_PROTOCOLS } from './chat-spec.dto';
+import { EMBED_CODEC_IDS, LMHEAD_CODEC_IDS } from './quant-codec.dto';
 import { TokenizerSpecSchema } from './tokenizer-spec.dto';
 import { TuningSpecSchema } from './tuning.dto';
 
@@ -14,6 +15,7 @@ export const AttentionSpecSchema = z.object({
   numKvHeads: z.number().int().positive(),
   headDim: z.number().int().positive(),
   outputGate: z.boolean().default(false),
+  qkNorm: z.boolean().default(true),
   ropeDim: z.number().int().positive(),
   ropeTheta: z.number().positive(),
 });
@@ -34,9 +36,12 @@ export const MtpSpecSchema = z.object({
 export type MtpSpec = z.infer<typeof MtpSpecSchema>;
 
 export const QuantizationSpecSchema = z.object({
-  weightFormat: z.literal('superblock512_q4'),
-  lmHeadFormat: z.literal('exact_i8'),
-  embedFormat: z.enum(['f16', 'b8']).default('f16'),
+  weightFormat: z
+    .enum(['sb512_q4', 'superblock512_q4', 'q8', 'f16'])
+    .default('sb512_q4')
+    .transform((value) => (value === 'superblock512_q4' ? 'sb512_q4' : value)),
+  lmHeadFormat: z.enum(LMHEAD_CODEC_IDS).default('exact_i8'),
+  embedFormat: z.enum(EMBED_CODEC_IDS).default('f16'),
   superblockWeights: z.literal(512),
   superblockBytes: z.literal(272),
   mipsFineClusters: z.number().int().positive().default(2048),
@@ -62,7 +67,11 @@ export const ModelSpecSchema = z.object({
   quantization: QuantizationSpecSchema,
   chatTemplate: z.enum(CHAT_TEMPLATE_KINDS),
   toolProtocol: z.enum(TOOL_PROTOCOLS).default('none'),
-  tokenizer: TokenizerSpecSchema.default({ kind: 'hf-bpe', byteFallback: true }),
+  tokenizer: TokenizerSpecSchema.default({
+    kind: 'hf-bpe',
+    normalizer: 'NFC',
+    byteFallback: true,
+  }),
   tuning: TuningSpecSchema.default({ options: {} }),
   eosTokenIds: z.array(z.number().int().nonnegative()).min(1),
 });

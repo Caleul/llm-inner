@@ -8,7 +8,7 @@ const QWEN_TUNING = TuningSpecSchema.parse({
   lmhead: 'exact_i8',
   maxCtx: 8192,
   prefillB: 256,
-  prefixCache: 5,
+  prefixCache: 2,
   prewarmEffort: 'lazy',
 });
 
@@ -36,12 +36,18 @@ export function upgradeManifestV1(raw: ArtifactManifestV1): ArtifactManifest {
         mtp: qwen,
       },
       kernelPlan: [],
+      supportedOps: [],
+      supportedExperiments: [],
+      limits: {},
     },
     tokenizer: {
       path: raw.tokenizerPath,
       kind: 'hf-bpe',
       byteFallback: true,
-      ...(qwen ? { preTokenizerPattern: QWEN2_PRE_TOKENIZER } : {}),
+      normalizer: qwen ? 'NFC' : 'none',
+      ...(qwen
+        ? { preTokenizerId: 'qwen2' as const, preTokenizerPattern: QWEN2_PRE_TOKENIZER }
+        : {}),
     },
     chat: {
       format: raw.spec.chatTemplate,

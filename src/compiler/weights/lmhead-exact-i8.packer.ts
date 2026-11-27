@@ -8,7 +8,7 @@ import { readSafetensorsRange } from './safetensors-range.reader';
 const LM8_MAGIC = 0x4c4d3831;
 const CHUNK_ROWS = 4096;
 
-function resolveLmHeadTensor(index: TensorIndex, spec: ModelSpec): string {
+export function resolveLmHeadTensor(index: TensorIndex, spec: ModelSpec): string {
   const candidates = spec.tieWordEmbeddings
     ? ['lm_head.weight', 'model.language_model.embed_tokens.weight', 'model.embed_tokens.weight']
     : ['lm_head.weight'];

@@ -1,14 +1,16 @@
-import { existsSync, mkdirSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { BuiltArtifactResult, ToolchainContract } from './toolchain.contract';
-
-function needsBuild(srcPath: string, binPath: string, force: boolean): boolean {
-  if (force || !existsSync(binPath)) {
-    return true;
-  }
-  return statSync(srcPath).mtimeMs > statSync(binPath).mtimeMs;
-}
+import {
+  ccCoreArgs,
+  detectCudaLayout,
+  needsBuild,
+  nvccArgs,
+  nvccBackendArgs,
+  nvccLinkArgs,
+} from './cuda-build-support';
+import { BuildArtifactOptions, BuiltArtifactResult, ToolchainContract } from './toolchain.contract';
 
 @Injectable()
 export class NvccCudaAdapter extends ToolchainContract {
@@ -23,52 +25,46 @@ export class NvccCudaAdapter extends ToolchainContract {
     }
   }
 
-  private static engineArgs(src: string, out: string): string[] {
-    const arch = process.env.CUDA_ARCH ?? 'sm_80';
-    return [
-      'nvcc',
-      '-O3',
-      '-std=c++17',
-      `-arch=${arch}`,
-      '--expt-relaxed-constexpr',
-      src,
-      '-lcublas',
-      '-lm',
-      '-o',
-      out,
-    ];
-  }
-
-  async buildArtifact(artifactDir: string, force: boolean): Promise<BuiltArtifactResult> {
+  async buildArtifact(
+    artifactDir: string,
+    force: boolean,
+    options?: BuildArtifactOptions,
+  ): Promise<BuiltArtifactResult> {
     const rootDir = resolve(artifactDir);
     const srcDir = join(rootDir, 'src');
     const binDir = join(rootDir, 'bin');
-    const engineSrc = join(srcDir, 'engine.cu');
-    const repackSrc = join(srcDir, 'repack.c');
+    const layout = detectCudaLayout(srcDir);
+    if (options?.draftLibrary) {
+      throw new Error('Draft library is only supported by the metal backend');
+    }
     const engineBin = join(binDir, 'engine');
-    const repackBin = join(binDir, 'repack');
-
-    if (!existsSync(engineSrc)) {
-      throw new Error(`Missing amalgamated CUDA engine source (engine.cu) in ${srcDir}`);
-    }
     mkdirSync(binDir, { recursive: true });
-    if (needsBuild(engineSrc, engineBin, force)) {
-      await this.runCompiler(NvccCudaAdapter.engineArgs(engineSrc, engineBin), 'cuda-engine');
-    }
-    const repackBinaries: string[] = [];
-    if (existsSync(repackSrc)) {
-      if (needsBuild(repackSrc, repackBin, force)) {
-        await this.runCompiler(
-          ['cc', '-O3', repackSrc, '-lpthread', '-lm', '-o', repackBin],
-          'repack',
-        );
+    if (needsBuild(layout.sources, engineBin, force)) {
+      if (layout.layout === 'single') {
+        await this.runCompiler(nvccArgs([layout.sources[0] ?? ''], engineBin), 'cuda-engine');
+      } else {
+        const backend = layout.sources[layout.sources.length - 1] ?? '';
+        if (!layout.core) {
+          throw new Error('CUDA split build requires src/engine.c');
+        }
+        const objDir = mkdtempSync(join(tmpdir(), 'llm-inner-cuda-'));
+        try {
+          const coreObj = join(objDir, 'engine.o');
+          const backendObj = join(objDir, 'engine_cuda.o');
+          await this.runCompiler(ccCoreArgs(layout.core, coreObj, srcDir), 'cuda-core');
+          await this.runCompiler(nvccBackendArgs(backend, backendObj, srcDir), 'cuda-backend');
+          await this.runCompiler(nvccLinkArgs([coreObj, backendObj], engineBin), 'cuda-link');
+        } finally {
+          rmSync(objDir, { recursive: true, force: true });
+        }
       }
-      repackBinaries.push(repackBin);
     }
     return {
       artifactDir: rootDir,
       engineBinary: engineBin,
-      repackBinaries,
+      layout: layout.layout,
+      engineSources: layout.sources,
+      repackBinaries: [],
       testBinary: null,
     };
   }

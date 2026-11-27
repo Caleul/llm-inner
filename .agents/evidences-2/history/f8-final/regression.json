@@ -1,0 +1,1120 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-27T14:47:50.688Z",
+  "git": {
+    "commit": "d58a1b2210ba6cd00fc9db0ab69e2e538ee20f25",
+    "commitShort": "d58a1b221",
+    "dirty": true,
+    "status": "M .agents/evidences-2/tasks.md\n M README.md\n D artifacts/qwen3.5-0.8b/chat/template.jinja\n D artifacts/qwen3.5-0.8b/chat/template.json\n M artifacts/qwen3.5-0.8b/manifest.json\n D artifacts/qwen3.5-0.8b/plan.json\n D artifacts/qwen3.5-0.8b/src/engine.m\n D artifacts/qwen3.5-0.8b/src/engine_tests.m\n D artifacts/qwen3.5-0.8b/src/repack.c\n D artifacts/qwen3.5-0.8b/tokenizer/spec.json\n D artifacts/qwen3.5-0.8b/tokenizer/tokenizer.json\n D artifacts/qwen3.8-27b/chat/template.jinja\n D artifacts/qwen3.8-27b/chat/template.json\n D artifacts/qwen3.8-27b/chat_prefixes.bin\n M artifacts/qwen3.8-27b/manifest.json\n D artifacts/qwen3.8-27b/plan.json\n D artifacts/qwen3.8-27b/src/engine.m\n D artifacts/qwen3.8-27b/src/engine_tests.m\n D artifacts/qwen3.8-27b/src/repack.c\n D artifacts/qwen3.8-27b/tokenizer/spec.json\n D artifacts/qwen3.8-27b/tokenizer/tokenizer.json\n M biome.json\n M package.json\n M src/cli/commands/build.main.ts\n M src/cli/commands/compile.main.ts\n M src/cli/commands/weights.main.ts\n M src/compiler/backends/cuda.backend.ts\n M src/compiler/backends/metal.backend.ts\n M src/compiler/codegen/amalgamator-manifest.ts\n M src/compiler/codegen/artifact-amalgamator.ts\n M src/compiler/codegen/artifact-codegen.service.ts\n M src/compiler/codegen/artifact-manifest.factory.ts\n M src/compiler/codegen/bpe-binary.serializer.ts\n M src/compiler/codegen/chat-prefix.builder.ts\n M src/compiler/codegen/model-config-header.emitter.ts\n M src/compiler/codegen/templates/Makefile\n D src/compiler/codegen/templates/cuda/cuda_engine_main.cu\n M src/compiler/codegen/templates/engine/bpe_tokenizer.h\n M src/compiler/codegen/templates/engine/bpe_tokenizer.m\n M src/compiler/codegen/templates/engine/draft_api.m\n M src/compiler/codegen/templates/engine/engine_types.h\n M src/compiler/codegen/templates/engine/forward_pass.h\n M src/compiler/codegen/templates/engine/forward_pass.m\n M src/compiler/codegen/templates/engine/layer_dispatch.h\n M src/compiler/codegen/templates/engine/layer_dispatch.m\n M src/compiler/codegen/templates/engine/layer_ops.h\n M src/compiler/codegen/templates/engine/layer_ops.m\n D src/compiler/codegen/templates/engine/main.m\n M src/compiler/codegen/templates/engine/metal_runtime.h\n M src/compiler/codegen/templates/engine/metal_runtime.m\n M src/compiler/codegen/templates/engine/mtp_engine.h\n M src/compiler/codegen/templates/engine/mtp_engine.m\n D src/compiler/codegen/templates/engine/prefix_cache.h\n D src/compiler/codegen/templates/engine/prefix_cache.m\n M src/compiler/codegen/templates/engine/profiler.h\n M src/compiler/codegen/templates/engine/profiler.m\n M src/compiler/codegen/templates/engine/sampler.h\n M src/compiler/codegen/templates/engine/serve_stdio.h\n M src/compiler/codegen/templates/engine/serve_stdio.m\n M src/compiler/codegen/templates/engine/utils.c\n M src/compiler/codegen/templates/engine/utils.h\n M src/compiler/codegen/templates/shaders/04_attention_flash.metal\n D src/compiler/codegen/templates/tests/engine_tests.m\n M src/compiler/ir/artifact-manifest.dto.ts\n M src/compiler/ir/backend.dto.ts\n M src/compiler/ir/model-profile.contract.ts\n M src/compiler/ir/model-spec.dto.ts\n M src/compiler/ir/tokenizer-spec.dto.ts\n M src/compiler/ir/tuning.dto.ts\n M src/compiler/passes/pass-pipeline.service.ts\n M src/compiler/profiles/qwen35-hybrid.constants.ts\n M src/compiler/profiles/qwen35-hybrid.profile.ts\n M src/compiler/profiles/standard-transformer.profile.ts\n M src/compiler/toolchain/clang-metal.adapter.ts\n M src/compiler/toolchain/nvcc-cuda.adapter.ts\n M src/compiler/toolchain/run-config.dto.ts\n M src/compiler/toolchain/toolchain.contract.ts\n M src/compiler/weights/lmhead-exact-i8.packer.ts\n M src/compiler/weights/qwen-layer.writer.ts\n M src/compiler/weights/qwen-standalone.packer.ts\n D src/compiler/weights/qwen-weight.packer.ts\n M src/runtime/tokenizer/bpe.tokenizer.ts\n M src/runtime/tokenizer/tokenizer.loader.ts\n M src/runtime/tokenizer/tokenizer.types.ts\n M src/runtime/worker/artifact-manifest.paths.ts\n M src/runtime/worker/artifact-manifest.upgrader.ts\n M tsconfig.json\n?? .agents/evidences-2/bench/\n?? .agents/evidences-2/f1-report.md\n?? .agents/evidences-2/f2-report.md\n?? .agents/evidences-2/f3-report.md\n?? .agents/evidences-2/f4-report.md\n?? .agents/evidences-2/f5-report.md\n?? .agents/evidences-2/f5f6-remaining-report.md\n?? .agents/evidences-2/f6-report.md\n?? .agents/evidences-2/f7-report.md\n?? .agents/evidences-2/f8-report.md\n?? .agents/evidences-2/quality/\n?? .agents/evidences-2/smoke/\n?? artifacts/qwen3.5-0.8b/src/engine.c\n?? artifacts/qwen3.5-0.8b/src/engine.h\n?? artifacts/qwen3.5-0.8b/src/engine_metal.m\n?? artifacts/qwen3.8-27b/src/engine.c\n?? artifacts/qwen3.8-27b/src/engine.h\n?? artifacts/qwen3.8-27b/src/engine_metal.m\n?? docs/\n?? scripts/artifact/\n?? scripts/bench/\n?? scripts/compiler/\n?? scripts/cuda/static-check.ts\n?? scripts/llama/\n?? scripts/metal/\n?? scripts/native/\n?? scripts/quality/\n?? scripts/smoke/\n?? scripts/tokenizer/\n?? scripts/weights/\n?? src/cli/commands/quant-options.ts\n?? src/cli/commands/weights-support.ts\n?? src/compiler/backends/backend-emitter.contract.ts\n?? src/compiler/backends/backend-emitter.registry.ts\n?? src/compiler/backends/backend-matrix.ts\n?? src/compiler/backends/backend-support.ts\n?? src/compiler/backends/cuda.emitter.ts\n?? src/compiler/backends/metal.emitter.ts\n?? src/compiler/codegen/amalgamator-engine-parts.ts\n?? src/compiler/codegen/amalgamator-utils.ts\n?? src/compiler/codegen/artifact-assets.ts\n?? src/compiler/codegen/artifact-cleanup.ts\n?? src/compiler/codegen/artifact-source-writer.ts\n?? src/compiler/codegen/cuda-amalgamator.ts\n?? src/compiler/codegen/layer-layout.emitter.ts\n?? src/compiler/codegen/metal-amalgamator.ts\n?? src/compiler/codegen/model-config-defines.ts\n?? src/compiler/codegen/repack-amalgamator.ts\n?? src/compiler/codegen/templates/cuda/cuda_engine_backend.cu\n?? src/compiler/codegen/templates/engine/core/\n?? src/compiler/codegen/templates/engine/engine_abi.h\n?? src/compiler/codegen/templates/engine/engine_metal_types.h\n?? src/compiler/codegen/templates/engine/metal_backend.m\n?? src/compiler/codegen/templates/engine/metal_prefix.h\n?? src/compiler/codegen/templates/engine/metal_prefix.m\n?? src/compiler/codegen/templates/engine/qpack_format.h\n?? src/compiler/codegen/templates/engine/trace.h\n?? src/compiler/codegen/templates/engine/trace.m\n?? src/compiler/codegen/templates/shaders/02a2_quant_sb512_experiments.metal\n?? src/compiler/codegen/templates/shaders/02b2_quant_sb512_wide_epilogue.metal\n?? src/compiler/codegen/templates/shaders/06_qpack.metal\n?? src/compiler/ir/quant-codec.dto.ts\n?? src/compiler/ir/weight-plan.dto.ts\n?? src/compiler/profiles/profile-slug.ts\n?? src/compiler/profiles/standard-transformer.tokenizer.ts\n?? src/compiler/toolchain/cuda-build-support.ts\n?? src/compiler/toolchain/metal-build-support.ts\n?? src/compiler/toolchain/metal-compiler.ts\n?? src/compiler/weights/layer-layout.builder.ts\n?? src/compiler/weights/layer-layout.cursor.ts\n?? src/compiler/weights/layer-layout.from-plan.ts\n?? src/compiler/weights/layer-layout.types.ts\n?? src/compiler/weights/lmw-entries.ts\n?? src/compiler/weights/lmw-toc.ts\n?? src/compiler/weights/mtp-layout.builder.ts\n?? src/compiler/weights/quant/\n?? src/compiler/weights/repack-tool.builder.ts\n?? src/compiler/weights/weight-bundle.assets.ts\n?? src/compiler/weights/weight-bundle.packer.ts\n?? src/compiler/weights/weight-plan.builder.ts\n?? src/compiler/weights/weight-plan.inspect.ts\n?? src/compiler/weights/weight-plan.llama.fixed.ts\n?? src/compiler/weights/weight-plan.llama.names.ts\n?? src/compiler/weights/weight-plan.llama.shapes.ts\n?? src/compiler/weights/weight-plan.llama.ts\n?? src/compiler/weights/weight-plan.qwen.mtp.ts\n?? src/compiler/weights/weight-plan.qwen.names.ts\n?? src/compiler/weights/weight-plan.qwen.shapes.ts\n?? src/compiler/weights/weight-plan.qwen.ts\n?? src/runtime/tokenizer/bpe-binary.loader.ts\n?? src/runtime/tokenizer/bpe-binary.parser.ts\n?? src/runtime/tokenizer/bpe-binary.vocab.ts\n?? src/runtime/tokenizer/bpe-plain-encoder.ts\n?? test/fixtures/\n?? test/native/"
+  },
+  "machine": {
+    "model": "Mac15,10",
+    "chip": "Apple M3 Max",
+    "cores": 14,
+    "memoryBytes": 38654705664,
+    "platform": "darwin",
+    "release": "27.2.0",
+    "arch": "arm64",
+    "osVersion": "27.2.1",
+    "loadAverage": [
+      5.123046875,
+      4.8349609375,
+      5.27392578125
+    ],
+    "power": {
+      "source": "AC",
+      "ac": true,
+      "batteryPercent": 79,
+      "raw": "Now drawing from 'AC Power'\n -InternalBattery-0 (id=24248419)\t79%; AC attached; not charging present: true"
+    },
+    "thermal": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "timestamp": "2026-11-27T14:47:50.807Z"
+  },
+  "options": {
+    "artifact": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.8-27b",
+    "draftArtifact": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.5-0.8b",
+    "baselineEngine": "/tmp/f0-artifact/bin/engine",
+    "baselineWeights": "/tmp/f0-artifact/model.weights",
+    "out": ".agents/evidences-2/bench/f8-final",
+    "gen": 48,
+    "repeats": 3,
+    "longCtx": 8000,
+    "skipLong": false,
+    "skipProfile": false,
+    "skipHoldout": false,
+    "skipPrefill": false,
+    "strict": false
+  },
+  "baselineAvailable": true,
+  "variants": [
+    {
+      "id": "final-base",
+      "mode": "base",
+      "engine": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.8-27b/bin/engine",
+      "weights": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.8-27b/model.weights",
+      "extraArgs": []
+    },
+    {
+      "id": "final-hybrid",
+      "mode": "hybrid",
+      "engine": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.8-27b/bin/engine",
+      "weights": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.8-27b/model.weights",
+      "extraArgs": []
+    },
+    {
+      "id": "final-draft",
+      "mode": "draft",
+      "engine": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.8-27b/bin/engine",
+      "weights": "/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.8-27b/model.weights",
+      "extraArgs": [
+        "--draft-artifact=/Users/caleul/Documents/Work/Projects/llm-inner/artifacts/qwen3.5-0.8b",
+        "--draft-d=3"
+      ]
+    },
+    {
+      "id": "f0-base",
+      "mode": "base",
+      "engine": "/tmp/f0-artifact/bin/engine",
+      "weights": "/tmp/f0-artifact/model.weights",
+      "extraArgs": []
+    },
+    {
+      "id": "f0-adaptive",
+      "mode": "adaptive",
+      "engine": "/tmp/f0-artifact/bin/engine",
+      "weights": "/tmp/f0-artifact/model.weights",
+      "extraArgs": []
+    }
+  ],
+  "holdout": [
+    {
+      "variant": "final-base",
+      "round": 0,
+      "mode": "base",
+      "loadedSec": 4.25,
+      "rssGB": 15.17,
+      "prefillMs": 1373.9,
+      "decodeTokSec": 8.76,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-hybrid",
+      "round": 0,
+      "mode": "hybrid",
+      "loadedSec": 4.13,
+      "rssGB": 15.19,
+      "prefillMs": 823.8,
+      "decodeTokSec": 12.68,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-draft",
+      "round": 0,
+      "mode": "draft",
+      "loadedSec": 4.22,
+      "rssGB": 15.83,
+      "prefillMs": 700.9,
+      "decodeTokSec": 9.77,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-base",
+      "round": 0,
+      "mode": "base",
+      "loadedSec": 19.6,
+      "rssGB": 14.96,
+      "prefillMs": 2485.2,
+      "decodeTokSec": 8.12,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-adaptive",
+      "round": 0,
+      "mode": "adaptive",
+      "loadedSec": 10.28,
+      "rssGB": 15.01,
+      "prefillMs": 1150.9,
+      "decodeTokSec": 12.67,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-hybrid",
+      "round": 1,
+      "mode": "hybrid",
+      "loadedSec": 4.76,
+      "rssGB": 15.19,
+      "prefillMs": 700.3,
+      "decodeTokSec": 15.77,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-draft",
+      "round": 1,
+      "mode": "draft",
+      "loadedSec": 4.7,
+      "rssGB": 15.83,
+      "prefillMs": 642.8,
+      "decodeTokSec": 12.23,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-base",
+      "round": 1,
+      "mode": "base",
+      "loadedSec": 10.31,
+      "rssGB": 14.95,
+      "prefillMs": 1163.5,
+      "decodeTokSec": 9.88,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-adaptive",
+      "round": 1,
+      "mode": "adaptive",
+      "loadedSec": 10.2,
+      "rssGB": 15.01,
+      "prefillMs": 1134,
+      "decodeTokSec": 18.03,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-base",
+      "round": 1,
+      "mode": "base",
+      "loadedSec": 4.07,
+      "rssGB": 15.17,
+      "prefillMs": 1052.9,
+      "decodeTokSec": 11.12,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-draft",
+      "round": 2,
+      "mode": "draft",
+      "loadedSec": 4.33,
+      "rssGB": 15.83,
+      "prefillMs": 859.8,
+      "decodeTokSec": 10.98,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-base",
+      "round": 2,
+      "mode": "base",
+      "loadedSec": 9.86,
+      "rssGB": 14.97,
+      "prefillMs": 1320.9,
+      "decodeTokSec": 9.04,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-adaptive",
+      "round": 2,
+      "mode": "adaptive",
+      "loadedSec": 10.28,
+      "rssGB": 15.01,
+      "prefillMs": 1261.1,
+      "decodeTokSec": 16.27,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-base",
+      "round": 2,
+      "mode": "base",
+      "loadedSec": 4.2,
+      "rssGB": 15.17,
+      "prefillMs": 1064.7,
+      "decodeTokSec": 10.62,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-hybrid",
+      "round": 2,
+      "mode": "hybrid",
+      "loadedSec": 4.09,
+      "rssGB": 15.18,
+      "prefillMs": 928.3,
+      "decodeTokSec": 18.65,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-base",
+      "round": 3,
+      "mode": "base",
+      "loadedSec": 9.83,
+      "rssGB": 14.98,
+      "prefillMs": 1073.4,
+      "decodeTokSec": 12.47,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "f0-adaptive",
+      "round": 3,
+      "mode": "adaptive",
+      "loadedSec": 9.74,
+      "rssGB": 15.01,
+      "prefillMs": 1312,
+      "decodeTokSec": 16.77,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-base",
+      "round": 3,
+      "mode": "base",
+      "loadedSec": 4.04,
+      "rssGB": 15.17,
+      "prefillMs": 669.8,
+      "decodeTokSec": 10.27,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-hybrid",
+      "round": 3,
+      "mode": "hybrid",
+      "loadedSec": 4.12,
+      "rssGB": 15.19,
+      "prefillMs": 680.4,
+      "decodeTokSec": 17.05,
+      "hash": "0x0d430999",
+      "error": null
+    },
+    {
+      "variant": "final-draft",
+      "round": 3,
+      "mode": "draft",
+      "loadedSec": 4.36,
+      "rssGB": 15.83,
+      "prefillMs": 993,
+      "decodeTokSec": 10.63,
+      "hash": "0x0d430999",
+      "error": null
+    }
+  ],
+  "summary": {
+    "finalBase": {
+      "loadedSec": {
+        "count": 3,
+        "median": 4.07,
+        "min": 4.04,
+        "max": 4.2,
+        "spreadPct": 3.9312039312039344,
+        "values": [
+          4.07,
+          4.2,
+          4.04
+        ]
+      },
+      "rssGB": {
+        "count": 3,
+        "median": 15.17,
+        "min": 15.17,
+        "max": 15.17,
+        "spreadPct": 0,
+        "values": [
+          15.17,
+          15.17,
+          15.17
+        ]
+      },
+      "prefillMs": {
+        "count": 3,
+        "median": 1052.9,
+        "min": 669.8,
+        "max": 1064.7,
+        "spreadPct": 37.50593598632349,
+        "values": [
+          1052.9,
+          1064.7,
+          669.8
+        ]
+      },
+      "decodeTokSec": {
+        "count": 3,
+        "median": 10.62,
+        "min": 10.27,
+        "max": 11.12,
+        "spreadPct": 8.003766478342747,
+        "values": [
+          11.12,
+          10.62,
+          10.27
+        ]
+      }
+    },
+    "f0Base": {
+      "loadedSec": {
+        "count": 3,
+        "median": 9.86,
+        "min": 9.83,
+        "max": 10.31,
+        "spreadPct": 4.868154158215015,
+        "values": [
+          10.31,
+          9.86,
+          9.83
+        ]
+      },
+      "rssGB": {
+        "count": 3,
+        "median": 14.97,
+        "min": 14.95,
+        "max": 14.98,
+        "spreadPct": 0.200400801603214,
+        "values": [
+          14.95,
+          14.97,
+          14.98
+        ]
+      },
+      "prefillMs": {
+        "count": 3,
+        "median": 1163.5,
+        "min": 1073.4,
+        "max": 1320.9,
+        "spreadPct": 21.272024065320156,
+        "values": [
+          1163.5,
+          1320.9,
+          1073.4
+        ]
+      },
+      "decodeTokSec": {
+        "count": 3,
+        "median": 9.88,
+        "min": 9.04,
+        "max": 12.47,
+        "spreadPct": 34.71659919028342,
+        "values": [
+          9.88,
+          9.04,
+          12.47
+        ]
+      }
+    },
+    "other": {
+      "final-hybrid": {
+        "loadedSec": {
+          "count": 3,
+          "median": 4.12,
+          "min": 4.09,
+          "max": 4.76,
+          "spreadPct": 16.262135922330096,
+          "values": [
+            4.76,
+            4.09,
+            4.12
+          ]
+        },
+        "rssGB": {
+          "count": 3,
+          "median": 15.19,
+          "min": 15.18,
+          "max": 15.19,
+          "spreadPct": 0.06583278472679255,
+          "values": [
+            15.19,
+            15.18,
+            15.19
+          ]
+        },
+        "prefillMs": {
+          "count": 3,
+          "median": 700.3,
+          "min": 680.4,
+          "max": 928.3,
+          "spreadPct": 35.39911466514351,
+          "values": [
+            700.3,
+            928.3,
+            680.4
+          ]
+        },
+        "decodeTokSec": {
+          "count": 3,
+          "median": 17.05,
+          "min": 15.77,
+          "max": 18.65,
+          "spreadPct": 16.891495601173016,
+          "values": [
+            15.77,
+            18.65,
+            17.05
+          ]
+        }
+      },
+      "final-draft": {
+        "loadedSec": {
+          "count": 3,
+          "median": 4.36,
+          "min": 4.33,
+          "max": 4.7,
+          "spreadPct": 8.486238532110093,
+          "values": [
+            4.7,
+            4.33,
+            4.36
+          ]
+        },
+        "rssGB": {
+          "count": 3,
+          "median": 15.83,
+          "min": 15.83,
+          "max": 15.83,
+          "spreadPct": 0,
+          "values": [
+            15.83,
+            15.83,
+            15.83
+          ]
+        },
+        "prefillMs": {
+          "count": 3,
+          "median": 859.8,
+          "min": 642.8,
+          "max": 993,
+          "spreadPct": 40.730402419167255,
+          "values": [
+            642.8,
+            859.8,
+            993
+          ]
+        },
+        "decodeTokSec": {
+          "count": 3,
+          "median": 10.98,
+          "min": 10.63,
+          "max": 12.23,
+          "spreadPct": 14.571948998178502,
+          "values": [
+            12.23,
+            10.98,
+            10.63
+          ]
+        }
+      },
+      "f0-adaptive": {
+        "loadedSec": {
+          "count": 3,
+          "median": 10.2,
+          "min": 9.74,
+          "max": 10.28,
+          "spreadPct": 5.294117647058815,
+          "values": [
+            10.2,
+            10.28,
+            9.74
+          ]
+        },
+        "rssGB": {
+          "count": 3,
+          "median": 15.01,
+          "min": 15.01,
+          "max": 15.01,
+          "spreadPct": 0,
+          "values": [
+            15.01,
+            15.01,
+            15.01
+          ]
+        },
+        "prefillMs": {
+          "count": 3,
+          "median": 1261.1,
+          "min": 1134,
+          "max": 1312,
+          "spreadPct": 14.114661803187694,
+          "values": [
+            1134,
+            1261.1,
+            1312
+          ]
+        },
+        "decodeTokSec": {
+          "count": 3,
+          "median": 16.77,
+          "min": 16.27,
+          "max": 18.03,
+          "spreadPct": 10.494931425163994,
+          "values": [
+            18.03,
+            16.27,
+            16.77
+          ]
+        }
+      }
+    }
+  },
+  "prefill": [
+    {
+      "engine": "final",
+      "tokens": 64,
+      "samples": [
+        1107.2,
+        660.7,
+        721.7,
+        707.8
+      ],
+      "summary": {
+        "count": 3,
+        "median": 707.8,
+        "min": 660.7,
+        "max": 721.7,
+        "spreadPct": 8.61825374399548,
+        "values": [
+          660.7,
+          721.7,
+          707.8
+        ]
+      }
+    },
+    {
+      "engine": "f0",
+      "tokens": 64,
+      "samples": [
+        1153,
+        1096.9,
+        1254.8,
+        1202.1
+      ],
+      "summary": {
+        "count": 3,
+        "median": 1202.1,
+        "min": 1096.9,
+        "max": 1254.8,
+        "spreadPct": 13.135346476998574,
+        "values": [
+          1096.9,
+          1254.8,
+          1202.1
+        ]
+      }
+    },
+    {
+      "engine": "final",
+      "tokens": 1024,
+      "samples": [
+        7009.5,
+        7668,
+        7689.6,
+        7315.4
+      ],
+      "summary": {
+        "count": 3,
+        "median": 7668,
+        "min": 7315.4,
+        "max": 7689.6,
+        "spreadPct": 4.880020865936369,
+        "values": [
+          7668,
+          7689.6,
+          7315.4
+        ]
+      }
+    },
+    {
+      "engine": "f0",
+      "tokens": 1024,
+      "samples": [
+        7704.4,
+        7668.7,
+        7395.5,
+        7929.4
+      ],
+      "summary": {
+        "count": 3,
+        "median": 7668.7,
+        "min": 7395.5,
+        "max": 7929.4,
+        "spreadPct": 6.9620665823412,
+        "values": [
+          7668.7,
+          7395.5,
+          7929.4
+        ]
+      }
+    }
+  ],
+  "profiles": [
+    {
+      "engine": "final",
+      "rows": [
+        {
+          "batch": 1,
+          "lutMs": 49.88,
+          "tflops": 0,
+          "sumMs": 60.16,
+          "tokSec": 16.6
+        },
+        {
+          "batch": 3,
+          "lutMs": 65.91,
+          "tflops": 0,
+          "sumMs": 79.87,
+          "tokSec": 37.6
+        },
+        {
+          "batch": 4,
+          "lutMs": 76.01,
+          "tflops": 0,
+          "sumMs": 90.36,
+          "tokSec": 44.3
+        },
+        {
+          "batch": 6,
+          "lutMs": 108.75,
+          "tflops": 0,
+          "sumMs": 124.61,
+          "tokSec": 48.1
+        },
+        {
+          "batch": 8,
+          "lutMs": 138.23,
+          "tflops": 0,
+          "sumMs": 154.73,
+          "tokSec": 51.7
+        },
+        {
+          "batch": 16,
+          "lutMs": 171.1,
+          "tflops": 0,
+          "sumMs": 182.67,
+          "tokSec": 87.6
+        },
+        {
+          "batch": 32,
+          "lutMs": 250.4,
+          "tflops": 0,
+          "sumMs": 266.21,
+          "tokSec": 120.2
+        },
+        {
+          "batch": 64,
+          "lutMs": 434.86,
+          "tflops": 0,
+          "sumMs": 460.32,
+          "tokSec": 139
+        },
+        {
+          "batch": 128,
+          "lutMs": 784.93,
+          "tflops": 0,
+          "sumMs": 829.87,
+          "tokSec": 154.2
+        },
+        {
+          "batch": 256,
+          "lutMs": 1563.71,
+          "tflops": 0,
+          "sumMs": 1650.92,
+          "tokSec": 155.1
+        }
+      ],
+      "loadedSec": 4.15,
+      "rssGB": 14.94,
+      "error": null
+    },
+    {
+      "engine": "f0",
+      "rows": [
+        {
+          "batch": 1,
+          "lutMs": 49.61,
+          "tflops": 0,
+          "sumMs": 59.98,
+          "tokSec": 16.7
+        },
+        {
+          "batch": 3,
+          "lutMs": 59.39,
+          "tflops": 0,
+          "sumMs": 71.68,
+          "tokSec": 41.9
+        },
+        {
+          "batch": 4,
+          "lutMs": 84.4,
+          "tflops": 0,
+          "sumMs": 99.02,
+          "tokSec": 40.4
+        },
+        {
+          "batch": 6,
+          "lutMs": 98.42,
+          "tflops": 0,
+          "sumMs": 113.65,
+          "tokSec": 52.8
+        },
+        {
+          "batch": 8,
+          "lutMs": 129.46,
+          "tflops": 0,
+          "sumMs": 147,
+          "tokSec": 54.4
+        },
+        {
+          "batch": 16,
+          "lutMs": 168.76,
+          "tflops": 0,
+          "sumMs": 180.6,
+          "tokSec": 88.6
+        },
+        {
+          "batch": 32,
+          "lutMs": 252.02,
+          "tflops": 0,
+          "sumMs": 267.44,
+          "tokSec": 119.7
+        },
+        {
+          "batch": 64,
+          "lutMs": 432.91,
+          "tflops": 0,
+          "sumMs": 457.55,
+          "tokSec": 139.9
+        },
+        {
+          "batch": 128,
+          "lutMs": 800.68,
+          "tflops": 0,
+          "sumMs": 845.68,
+          "tokSec": 151.4
+        },
+        {
+          "batch": 256,
+          "lutMs": 1553.96,
+          "tflops": 0,
+          "sumMs": 1642.58,
+          "tokSec": 155.9
+        },
+        {
+          "batch": 512,
+          "lutMs": 3105.91,
+          "tflops": 0,
+          "sumMs": 3283.35,
+          "tokSec": 155.9
+        }
+      ],
+      "loadedSec": 9.97,
+      "rssGB": 14.68,
+      "error": null
+    }
+  ],
+  "long": {
+    "context": 8000,
+    "samples": [
+      {
+        "variant": "long-default",
+        "round": 0,
+        "promptTokens": 8000,
+        "cachedTokens": 0,
+        "cacheMode": "none",
+        "prefillMs": 65926.08,
+        "decodeMs": 1059.69,
+        "decodeTokSec": 14.16,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-default",
+        "round": 1,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 1490.38,
+        "decodeMs": 1143.67,
+        "decodeTokSec": 13.12,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-default",
+        "round": 2,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 1247.48,
+        "decodeMs": 1080.75,
+        "decodeTokSec": 13.88,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-default",
+        "round": 3,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 1267.14,
+        "decodeMs": 1137.21,
+        "decodeTokSec": 13.19,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-gqa2-s1",
+        "round": 0,
+        "promptTokens": 8000,
+        "cachedTokens": 0,
+        "cacheMode": "none",
+        "prefillMs": 157653.53,
+        "decodeMs": 3029.43,
+        "decodeTokSec": 4.95,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-gqa2-s1",
+        "round": 1,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 4032.58,
+        "decodeMs": 2049.2,
+        "decodeTokSec": 7.32,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-gqa2-s1",
+        "round": 2,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 3179.4,
+        "decodeMs": 2187.4,
+        "decodeTokSec": 6.86,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-gqa2-s1",
+        "round": 3,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 3288.02,
+        "decodeMs": 2212.29,
+        "decodeTokSec": 6.78,
+        "rssGB": 17.2
+      },
+      {
+        "variant": "long-gqa2-s4",
+        "round": 0,
+        "promptTokens": 8000,
+        "cachedTokens": 0,
+        "cacheMode": "none",
+        "prefillMs": 97902.9,
+        "decodeMs": 1070.92,
+        "decodeTokSec": 14.01,
+        "rssGB": 17.1
+      },
+      {
+        "variant": "long-gqa2-s4",
+        "round": 1,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 1481.93,
+        "decodeMs": 919.52,
+        "decodeTokSec": 16.31,
+        "rssGB": 17.1
+      },
+      {
+        "variant": "long-gqa2-s4",
+        "round": 2,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 1378.46,
+        "decodeMs": 1470.1,
+        "decodeTokSec": 10.2,
+        "rssGB": 17.1
+      },
+      {
+        "variant": "long-gqa2-s4",
+        "round": 3,
+        "promptTokens": 8000,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "prefillMs": 1884.76,
+        "decodeMs": 1098.76,
+        "decodeTokSec": 13.65,
+        "rssGB": 17.1
+      }
+    ],
+    "summary": [
+      {
+        "variant": "long-default",
+        "decodeTokSec": {
+          "count": 3,
+          "median": 13.19,
+          "min": 13.12,
+          "max": 13.88,
+          "spreadPct": 5.761940864291142,
+          "values": [
+            13.12,
+            13.88,
+            13.19
+          ]
+        },
+        "prefillMs": {
+          "count": 3,
+          "median": 1267.14,
+          "min": 1247.48,
+          "max": 1490.38,
+          "spreadPct": 19.16915257982544,
+          "values": [
+            1490.38,
+            1247.48,
+            1267.14
+          ]
+        },
+        "coldPrefillMs": 65926.08,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "rssGB": {
+          "count": 3,
+          "median": 17.2,
+          "min": 17.2,
+          "max": 17.2,
+          "spreadPct": 0,
+          "values": [
+            17.2,
+            17.2,
+            17.2
+          ]
+        }
+      },
+      {
+        "variant": "long-gqa2-s1",
+        "decodeTokSec": {
+          "count": 3,
+          "median": 6.86,
+          "min": 6.78,
+          "max": 7.32,
+          "spreadPct": 7.871720116618077,
+          "values": [
+            7.32,
+            6.86,
+            6.78
+          ]
+        },
+        "prefillMs": {
+          "count": 3,
+          "median": 3288.02,
+          "min": 3179.4,
+          "max": 4032.58,
+          "spreadPct": 25.948139001587577,
+          "values": [
+            4032.58,
+            3179.4,
+            3288.02
+          ]
+        },
+        "coldPrefillMs": 157653.53,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "rssGB": {
+          "count": 3,
+          "median": 17.2,
+          "min": 17.2,
+          "max": 17.2,
+          "spreadPct": 0,
+          "values": [
+            17.2,
+            17.2,
+            17.2
+          ]
+        }
+      },
+      {
+        "variant": "long-gqa2-s4",
+        "decodeTokSec": {
+          "count": 3,
+          "median": 13.65,
+          "min": 10.2,
+          "max": 16.31,
+          "spreadPct": 44.76190476190476,
+          "values": [
+            16.31,
+            10.2,
+            13.65
+          ]
+        },
+        "prefillMs": {
+          "count": 3,
+          "median": 1481.93,
+          "min": 1378.46,
+          "max": 1884.76,
+          "spreadPct": 34.164906574534555,
+          "values": [
+            1481.93,
+            1378.46,
+            1884.76
+          ]
+        },
+        "coldPrefillMs": 97902.9,
+        "cachedTokens": 7900,
+        "cacheMode": "snapshot",
+        "rssGB": {
+          "count": 3,
+          "median": 17.1,
+          "min": 17.1,
+          "max": 17.1,
+          "spreadPct": 0,
+          "values": [
+            17.1,
+            17.1,
+            17.1
+          ]
+        }
+      }
+    ]
+  },
+  "comparison": {
+    "baseDecodeDeltaPct": 7.489878542510104,
+    "basePrefill64DeltaPct": -41.11970717910324,
+    "basePrefill1024DeltaPct": -0.009128013874578718,
+    "baseRssDeltaPct": 1.3360053440213713,
+    "baseStartupDeltaPct": -58.72210953346856
+  },
+  "gates": {
+    "decodeRegression": {
+      "value": 7.489878542510104,
+      "limit": -2,
+      "pass": true
+    },
+    "prefill64Regression": {
+      "value": -41.11970717910324,
+      "limit": 2,
+      "pass": true
+    },
+    "prefill1024Regression": {
+      "value": -0.009128013874578718,
+      "limit": 2,
+      "pass": true
+    },
+    "rssGrowth": {
+      "value": 1.3360053440213713,
+      "limit": 2,
+      "pass": true
+    },
+    "startupGrowth": {
+      "value": -58.72210953346856,
+      "limit": 10,
+      "pass": true
+    }
+  },
+  "passed": true
+}

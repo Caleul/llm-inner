@@ -4,8 +4,6 @@
 #include "engine_types.h"
 
 #ifdef __OBJC__
-int use_exact_lm_for_req(const EngineContext *ctx, int doSample);
-
 void encode_rmsnorm_xt(
     EngineContext *ctx,
     id<MTLComputeCommandEncoder> enc,

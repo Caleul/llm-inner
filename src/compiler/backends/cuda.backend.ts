@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BackendContract } from '../ir/backend.contract';
 import { BackendDescriptor } from '../ir/backend.dto';
+import { CUDA_EXPERIMENTS, CUDA_SUPPORTED_OPS } from './backend-matrix';
 
 @Injectable()
 export class CudaBackend extends BackendContract {
@@ -11,7 +12,7 @@ export class CudaBackend extends BackendContract {
       dtypes: ['bf16', 'f16', 'q4_sb512', 'b8_embed', 'q8_lmhead'],
       flashAttention: true,
       deltanet: true,
-      mtp: true,
+      mtp: false,
     },
     kernelPlan: [
       'rmsnorm',
@@ -26,7 +27,9 @@ export class CudaBackend extends BackendContract {
       'cross_layer_collapse',
       'vertical_sram_megablock',
       'wide_tree_supermatrix',
-      'sampling',
     ],
+    supportedOps: [...CUDA_SUPPORTED_OPS],
+    supportedExperiments: [...CUDA_EXPERIMENTS],
+    limits: {},
   };
 }

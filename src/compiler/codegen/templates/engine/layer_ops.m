@@ -1,12 +1,6 @@
 #include "layer_ops.h"
 #include "utils.h"
 
-int use_exact_lm_for_req(const EngineContext *ctx, int doSample) {
-    if (ctx->cfg.lmHeadMode == LMHEAD_EXACT_I8) return 1;
-    if (ctx->cfg.lmHeadMode == LMHEAD_AUTO) return doSample ? 1 : 0;
-    return 0;
-}
-
 void encode_rmsnorm_xt(
     EngineContext *ctx,
     id<MTLComputeCommandEncoder> enc,
@@ -153,7 +147,7 @@ void encode_vec_add(
 }
 
 #ifdef LLM_INNER_SB512_PROBE
-/* Test-only observer (tests/engine_tests.m), encoded right before each SB512 matmul. */
+/* Test-only observer (test/native/engine_tests.m), encoded right before each SB512 matmul. */
 static void sb512_probe_hook(EngineContext *ctx, id<MTLComputeCommandEncoder> enc, id<MTLBuffer> lBuf,
                              const QMatSB *m, id<MTLBuffer> xBuf, uint32_t B);
 #endif
@@ -172,13 +166,26 @@ void encode_sb512(
 #endif
     struct { uint32_t rows, cols, B, nSB; } gp = { m->rows, m->cols, B, m->nSB };
     EnginePipelines *P = &ctx->pipe;
-    id<MTLComputePipelineState> pipe =
-        (B <= 1u)  ? P->pSbK1  :
-        ((B <= 4u) ? P->pSbB4  :
-        ((B <= 6u) ? P->pSbB6  :
-        ((B <= 8u) ? P->pSbB8  :
-        ((B <= 16u) ? P->pSbB16 :
-        ((B <= 32u) ? P->pSbB32 : P->pSbB64)))));
+    int wide = ctx->cfg.useWidePrefill;
+    id<MTLComputePipelineState> pipe;
+    uint32_t tgThreads = 128u;
+    uint32_t tgB = 64u;
+    uint32_t rTiles = (m->rows + 63u) / 64u;
+    uint32_t tiles128 = rTiles * ((B + 127u) / 128u);
+    uint32_t tiles256 = rTiles * ((B + 255u) / 256u);
+    if ((wide & 1) && B >= 128u && tiles128 >= 32u) {
+        pipe = P->pSbB128r;
+        tgThreads = 256u;
+        tgB = 128u;
+    } else {
+        pipe =
+            (B <= 1u)  ? P->pSbK1  :
+            ((B <= 4u) ? P->pSbB4  :
+            ((B <= 6u) ? P->pSbB6  :
+            ((B <= 8u) ? P->pSbB8  :
+            ((B <= 16u) ? P->pSbB16 :
+            ((B <= 32u) ? P->pSbB32 : P->pSbB64)))));
+    }
     [enc setComputePipelineState:pipe];
     [enc setBuffer:lBuf offset:m->sbOff atIndex:0];
     [enc setBytes:m->codebook length:sizeof(m->codebook) atIndex:1];
@@ -186,8 +193,8 @@ void encode_sb512(
     [enc setBuffer:oBuf offset:0 atIndex:3];
     [enc setBytes:&gp length:sizeof(gp) atIndex:4];
     if (B > 32u) {
-        [enc dispatchThreadgroups:MTLSizeMake((B + 63u) / 64u, (m->rows + 63u) / 64u, 1)
-            threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+        [enc dispatchThreadgroups:MTLSizeMake((B + tgB - 1u) / tgB, (m->rows + 63u) / 64u, 1)
+            threadsPerThreadgroup:MTLSizeMake(tgThreads, 1, 1)];
     } else {
         uint32_t rptg = (B <= 1u) ? 4u : ((B <= 8u) ? 16u : 64u);
         [enc dispatchThreadgroups:MTLSizeMake((m->rows + rptg - 1u) / rptg, 1, 1)
@@ -213,13 +220,18 @@ void encode_sb512_res(
         m->rows, m->cols, B, m->nSB, st, 1u, 0u, 0u
     };
     EnginePipelines *P = &ctx->pipe;
-    id<MTLComputePipelineState> pipe =
-        (B <= 1u)  ? P->pSbResK1 :
+    uint32_t wideTiles = ((m->rows + 63u) / 64u) * ((B + 127u) / 128u);
+    int wideFlags = ctx->cfg.useWidePrefill;
+    int useWide = (wideFlags & 4) && B >= 128u && wideTiles >= 32u ? 2 :
+                  ((wideFlags & 2) && B >= 128u && wideTiles >= 32u ? 1 : 0);
+    id<MTLComputePipelineState> pipe = (useWide == 2) ? P->pSbResB128e :
+        (useWide == 1) ? P->pSbResB128 :
+        ((B <= 1u)  ? P->pSbResK1 :
         ((B <= 4u) ? P->pSbResB4 :
         ((B <= 6u) ? P->pSbResB6 :
         ((B <= 8u) ? P->pSbResB8 :
         ((B <= 16u) ? P->pSbResB16 :
-        ((B <= 32u) ? P->pSbResB32 : P->pSbResB64)))));
+        ((B <= 32u) ? P->pSbResB32 : P->pSbResB64))))));
     [enc setComputePipelineState:pipe];
     [enc setBuffer:lBuf offset:m->sbOff atIndex:0];
     [enc setBytes:m->codebook length:sizeof(m->codebook) atIndex:1];
@@ -228,8 +240,10 @@ void encode_sb512_res(
     [enc setBuffer:outBuf offset:0 atIndex:4];
     [enc setBytes:&gp length:sizeof(gp) atIndex:5];
     if (B > 32u) {
-        [enc dispatchThreadgroups:MTLSizeMake((B + 63u) / 64u, (m->rows + 63u) / 64u, 1)
-            threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+        uint32_t tgB = useWide ? 128u : 64u;
+        uint32_t tgT = useWide ? 256u : 128u;
+        [enc dispatchThreadgroups:MTLSizeMake((B + tgB - 1u) / tgB, (m->rows + 63u) / 64u, 1)
+            threadsPerThreadgroup:MTLSizeMake(tgT, 1, 1)];
     } else {
         uint32_t rptg = (B <= 1u) ? 4u : ((B <= 8u) ? 16u : 64u);
         [enc dispatchThreadgroups:MTLSizeMake((m->rows + rptg - 1u) / rptg, 1, 1)
@@ -257,13 +271,15 @@ void encode_sb512_gate_up_swiglu(
         mGate->rows, mGate->cols, B, mGate->nSB, st, uM4, 0u, 0u
     };
     EnginePipelines *P = &ctx->pipe;
-    id<MTLComputePipelineState> pipe =
-        (B <= 1u)  ? P->pSbGateUpK1 :
+    uint32_t wideTiles = ((mGate->rows + 31u) / 32u) * ((B + 127u) / 128u);
+    int useWide = (ctx->cfg.useWidePrefill & 8) && B >= 128u && wideTiles >= 32u ? 1 : 0;
+    id<MTLComputePipelineState> pipe = useWide ? P->pSbGateUpB128 :
+        ((B <= 1u)  ? P->pSbGateUpK1 :
         ((B <= 4u) ? P->pSbGateUpB4 :
         ((B <= 6u) ? P->pSbGateUpB6 :
         ((B <= 8u) ? P->pSbGateUpB8 :
         ((B <= 16u) ? P->pSbGateUpB16 :
-        ((B <= 32u) ? P->pSbGateUpB32 : P->pSbGateUpB64)))));
+        ((B <= 32u) ? P->pSbGateUpB32 : P->pSbGateUpB64))))));
     [enc setComputePipelineState:pipe];
     [enc setBuffer:lBuf offset:mGate->sbOff atIndex:0];
     [enc setBytes:mGate->codebook length:sizeof(mGate->codebook) atIndex:1];
@@ -273,8 +289,10 @@ void encode_sb512_gate_up_swiglu(
     [enc setBuffer:actOutBuf offset:0 atIndex:5];
     [enc setBytes:&gp length:sizeof(gp) atIndex:6];
     if (B > 32u) {
-        [enc dispatchThreadgroups:MTLSizeMake((B + 63u) / 64u, (mGate->rows + 31u) / 32u, 1)
-            threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+        uint32_t tgB = useWide ? 128u : 64u;
+        uint32_t tgT = useWide ? 256u : 128u;
+        [enc dispatchThreadgroups:MTLSizeMake((B + tgB - 1u) / tgB, (mGate->rows + 31u) / 32u, 1)
+            threadsPerThreadgroup:MTLSizeMake(tgT, 1, 1)];
     } else {
         uint32_t rptg = (B <= 1u) ? 4u : ((B <= 8u) ? 8u : 32u);
         [enc dispatchThreadgroups:MTLSizeMake((mGate->rows + rptg - 1u) / rptg, 1, 1)
@@ -316,15 +334,28 @@ void encode_mips_top2(
     [enc setBytes:&ctx->mipsRowCap length:4 atIndex:6];
     [enc dispatchThreadgroups:MTLSizeMake(1, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 
-    [enc setComputePipelineState:P->pMipsPr];
-    [enc setBuffer:ctx->bufLmPack offset:ctx->lmWOff atIndex:0];
-    [enc setBuffer:ctx->bufLmPack offset:ctx->lmScOff atIndex:1];
-    [enc setBuffer:xtBuf offset:0 atIndex:2];
-    [enc setBuffer:ctx->bRowMap offset:0 atIndex:3];
-    [enc setBuffer:ctx->bufLmPack offset:ctx->lmTokIdsOff atIndex:4];
-    [enc setBuffer:ctx->bPScore offset:0 atIndex:5];
-    [enc setBuffer:ctx->bRowCnt offset:0 atIndex:6];
-    [enc setBytes:&mp length:sizeof(mp) atIndex:7];
+    if (ctx->lmCodec != MODEL_CODEC_EXACT_I8) {
+        struct { uint32_t bIdx, stride, bits, pad; } qp = { bIdx, stride, ctx->lmBits, 0u };
+        [enc setComputePipelineState:P->pMipsProbeQpack];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmDataOff atIndex:0];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmCbOff atIndex:1];
+        [enc setBuffer:xtBuf offset:0 atIndex:2];
+        [enc setBuffer:ctx->bRowMap offset:0 atIndex:3];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmTokIdsOff atIndex:4];
+        [enc setBuffer:ctx->bPScore offset:0 atIndex:5];
+        [enc setBuffer:ctx->bRowCnt offset:0 atIndex:6];
+        [enc setBytes:&qp length:sizeof(qp) atIndex:7];
+    } else {
+        [enc setComputePipelineState:P->pMipsPr];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmWOff atIndex:0];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmScOff atIndex:1];
+        [enc setBuffer:xtBuf offset:0 atIndex:2];
+        [enc setBuffer:ctx->bRowMap offset:0 atIndex:3];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmTokIdsOff atIndex:4];
+        [enc setBuffer:ctx->bPScore offset:0 atIndex:5];
+        [enc setBuffer:ctx->bRowCnt offset:0 atIndex:6];
+        [enc setBytes:&mp length:sizeof(mp) atIndex:7];
+    }
     [enc dispatchThreadgroupsWithIndirectBuffer:ctx->bDispArgs
                             indirectBufferOffset:0
                            threadsPerThreadgroup:MTLSizeMake(32, 1, 1)];
@@ -495,16 +526,28 @@ void encode_exact_lmhead(
     uint32_t stride
 ) {
     EnginePipelines *P = &ctx->pipe;
-    /* B=1 also goes through the MMA kernel: one accumulation order for every B. */
-    struct { uint32_t B, stride; } lp = { B, stride };
-    [enc setComputePipelineState:P->pExactMma];
-    [enc setBuffer:ctx->bufLmPack offset:ctx->lmWOff atIndex:0];
-    [enc setBuffer:ctx->bufLmPack offset:ctx->lmScOff atIndex:1];
-    [enc setBuffer:ctx->bXnXT offset:0 atIndex:2];
-    [enc setBuffer:ctx->bExactSc offset:0 atIndex:3];
-    [enc setBytes:&lp length:sizeof(lp) atIndex:4];
-    [enc dispatchThreadgroups:MTLSizeMake((VOCAB + 63u) / 64u, 1, 1)
-        threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+    if (ctx->lmCodec != MODEL_CODEC_EXACT_I8) {
+        struct { uint32_t B, stride, bits, pad; } qp = { B, stride, ctx->lmBits, 0u };
+        [enc setComputePipelineState:P->pExactQpack];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmDataOff atIndex:0];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmCbOff atIndex:1];
+        [enc setBuffer:ctx->bXnXT offset:0 atIndex:2];
+        [enc setBuffer:ctx->bExactSc offset:0 atIndex:3];
+        [enc setBytes:&qp length:sizeof(qp) atIndex:4];
+        [enc dispatchThreadgroups:MTLSizeMake((VOCAB + 63u) / 64u, 1, 1)
+            threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+    } else {
+        /* B=1 also goes through the MMA kernel: one accumulation order for every B. */
+        struct { uint32_t B, stride; } lp = { B, stride };
+        [enc setComputePipelineState:P->pExactMma];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmWOff atIndex:0];
+        [enc setBuffer:ctx->bufLmPack offset:ctx->lmScOff atIndex:1];
+        [enc setBuffer:ctx->bXnXT offset:0 atIndex:2];
+        [enc setBuffer:ctx->bExactSc offset:0 atIndex:3];
+        [enc setBytes:&lp length:sizeof(lp) atIndex:4];
+        [enc dispatchThreadgroups:MTLSizeMake((VOCAB + 63u) / 64u, 1, 1)
+            threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
+    }
     [enc setComputePipelineState:P->pExactArg];
     [enc setBuffer:ctx->bExactSc offset:0 atIndex:0];
     [enc setBuffer:ctx->bBestTok offset:0 atIndex:1];

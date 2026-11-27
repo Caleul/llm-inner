@@ -2,7 +2,7 @@ import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ModelSpec } from '../ir/model-spec.dto';
 import { TensorIndex } from '../ir/tensor-index.dto';
-import { LmHeadExactI8Packer } from './lmhead-exact-i8.packer';
+import { packLmHead } from './quant/lmhead-packer';
 import { SafetensorsTensorReader } from './safetensors-tensor.reader';
 import { fitSb512Codebook } from './sb512-codebook';
 import { encodeSb512Matrix } from './sb512-codec';
@@ -90,5 +90,5 @@ export function packStandaloneAux(
 ): void {
   packFinalNorm(reader, index, spec, join(outDir, 'final_norm.f32'));
   packMtpLayer(reader, index, spec, join(outDir, 'mtp_layer.bin'));
-  LmHeadExactI8Packer.pack(index, spec, join(outDir, 'lm_head_exact_i8.bin'));
+  packLmHead(index, spec, (name) => join(outDir, name));
 }

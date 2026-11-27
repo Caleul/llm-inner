@@ -1,0 +1,59 @@
+{
+  "schemaVersion": 1,
+  "phase": "F3-T06",
+  "generatedAt": "2026-11-27",
+  "artifacts": {
+    "source": "artifacts/qwen3.8-27b/model.weights (bundle untouched)",
+    "experimentWeights": "/tmp/f3-27b-{q6,q5,q4}-weights (loose dirs from hardlink copies)",
+    "referenceSeq96": ".agents/evidences-2/quality/self-q4-d58a1b221/seq.bin",
+    "extendedSeq576": "/tmp/f3-27b-base.seq (6 prompt sequences, gen=96)",
+    "reference": "engine-tests kl-dump with lm_head exact_i8 + embed b8"
+  },
+  "sizesBytes": {
+    "lmHeadExactI8": 1295357988,
+    "embedI8": 1311129856,
+    "qpackQ6": { "lmHead": 1015253188, "embed": 993280192, "lmHeadDelta": -280104800, "embedDelta": -317849664 },
+    "qpackQ5": { "lmHead": 856328324, "embed": 834355328, "lmHeadDelta": -439029664, "embedDelta": -476774528 },
+    "qpackQ4": { "lmHead": 697403492, "embed": 675430496, "lmHeadDelta": -597954496, "embedDelta": -635699360 }
+  },
+  "qualityVsInt8": {
+    "q6_lmhead_only_96": { "positions": 96, "klMean": 0.0006627, "klP99": 0.005528, "top1": 1.0 },
+    "q6_lmhead_only_576": { "positions": 576, "klMean": 0.0004859, "klP99": 0.003249, "top1": 0.9878 },
+    "q6_embed_only_96": { "positions": 96, "klMean": 0.00001085, "klP99": 0.0001529, "top1": 1.0 },
+    "q6_embed_only_576": { "positions": 576, "klMean": 0.00001114, "klP99": 0.0001529, "top1": 0.9983 },
+    "q6_combined_96": { "positions": 96, "klMean": 0.0006812, "klP99": 0.005116, "top1": 1.0 },
+    "q6_combined_576": { "positions": 576, "klMean": 0.0004975, "klP99": 0.003279, "top1": 0.9896 },
+    "q5_embed_only_576": { "positions": 576, "klMean": 0.00003362, "klP99": 0.00044, "top1": 1.0 },
+    "q4_embed_only_576": { "positions": 576, "klMean": 0.00008568, "klP99": 0.001273, "top1": 1.0 },
+    "q5_combined_96": { "positions": 96, "klMean": 0.002341, "klP99": 0.01723, "top1": 0.9792 },
+    "q4_combined_96": { "positions": 96, "klMean": 0.007033, "klP99": 0.04588, "top1": 0.9375 },
+    "q6_08b_combined_24": { "positions": 24, "klMean": 0.00209, "klP99": 0.01051, "top1": 1.0 },
+    "q5_08b_combined_24": { "positions": 24, "klMean": 0.007244, "klP99": 0.01735, "top1": 0.9167 },
+    "q4_08b_combined_24": { "positions": 24, "klMean": 0.02081, "klP99": 0.08846, "top1": 0.9583 }
+  },
+  "gates": {
+    "q6_lmhead": {
+      "target": "KL<0.01, top1>=99.5%",
+      "reference96": "PASS (KL 6.6e-4, top1 100%)",
+      "extended576": "FAIL top1 98.78% (569/576)",
+      "size": "FAIL literal target: -0.280 GB vs -0.31 GB (per-64 f16 scale overhead)",
+      "decision": "not default; opt-in only until a broader top-1 gate passes"
+    },
+    "q6_embed": { "target": "KL<0.01, top1>=99.5%", "pass": true, "decision": "GO" },
+    "q5_embed": { "target": "KL<0.03, top1>=99%", "pass": true, "decision": "GO for embedding" },
+    "q4_embed": { "target": "KL<0.05, top1>=98%", "pass": true, "decision": "GO for embedding, not default" },
+    "q5_lmhead": { "target": "KL<0.03, top1>=99%", "pass": false, "reason": "top1 97.92% on 96 positions" },
+    "q4_lmhead": { "target": "KL<0.05, top1>=98%", "pass": false, "reason": "top1 93.75% on 96 positions", "default": false }
+  },
+  "performance": {
+    "lmHeadB1Ms": { "exactI8": 4.66, "qpackQ6": 9.08 },
+    "decodeB1TokPerSec": { "exactI8": 16.0, "qpackQ6": 15.0 },
+    "source": "engine --profile --prompt-ids=1..16 --gen=32"
+  },
+  "commands": [
+    "bun run scripts/weights/prepare-qpack-weights.ts --bundle=artifacts/qwen3.8-27b/model.weights --checkpoint=checkpoints/Qwen3.8-27B-original --out-dir=/tmp/f3-27b-q6-weights --lmhead-bits=6 --embed-bits=6",
+    "bun run app compiler compile --checkpoint=checkpoints/Qwen3.8-27B-original --out=/tmp/f3-27b-q6-src --lmhead-codec=qpack_q6 --embed-codec=qpack_q6 --layout=split --build --force",
+    "engine-tests --weights=/tmp/f3-27b-q6-weights kl-dump --seq=.agents/evidences-2/quality/self-q4-d58a1b221/seq.bin --out=/tmp/f3-27b-q6-mma.logits",
+    "engine-tests kl --ref=/tmp/f3-27b-base.logits --cmp=/tmp/f3-27b-q6-mma.logits"
+  ]
+}

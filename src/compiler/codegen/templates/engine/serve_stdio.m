@@ -1,6 +1,4 @@
 #include "serve_stdio.h"
-#include "forward_pass.h"
-#include "prefix_cache.h"
 #include "utils.h"
 #include <math.h>
 #include <stdarg.h>
@@ -89,16 +87,16 @@ static const char *serve_lmhead_str(int mode) {
 
 /* Validates one request into req (promptIds/stopIds are caller buffers). Returns 0, or -1 after
  * emitting an error event. */
-static int parse_request(EngineContext *ctx, NSDictionary *d, const char *idCStr, GenerateRequest *req,
+static int parse_request(EngineState *st, NSDictionary *d, const char *idCStr, GenerateRequest *req,
                          uint32_t **outPrompt, uint32_t *stopIds, int *outExplicitSeed) {
     NSArray *tokArr = [d[@"tokens"] isKindOfClass:[NSArray class]] ? d[@"tokens"] : nil;
     if (!tokArr) {
         emit_error(idCStr, "\"tokens\" must be an array of token ids");
         return -1;
     }
-    NSUInteger maxPrompt = ctx->cfg.maxCtx - 16u;
+    NSUInteger maxPrompt = st->cfg.maxCtx - 16u;
     if ([tokArr count] == 0 || [tokArr count] > maxPrompt) {
-        emit_error(idCStr, "Prompt length %lu out of bounds for maxCtx=%u", (unsigned long)[tokArr count], ctx->cfg.maxCtx);
+        emit_error(idCStr, "Prompt length %lu out of bounds for maxCtx=%u", (unsigned long)[tokArr count], st->cfg.maxCtx);
         return -1;
     }
 
@@ -117,7 +115,7 @@ static int parse_request(EngineContext *ctx, NSDictionary *d, const char *idCStr
         return -1;
     }
     int doSample = (temp > 1e-6 && topK != 1u) ? 1 : 0;
-    if (doSample && ctx->cfg.lmHeadMode == LMHEAD_MIPS_I8) {
+    if (doSample && st->cfg.lmHeadMode == LMHEAD_MIPS_I8) {
         emit_error(idCStr, "temperature > 0 needs --lmhead=exact_i8 or auto; this engine runs mips_i8, which is greedy-only");
         return -1;
     }
@@ -155,7 +153,7 @@ static int parse_request(EngineContext *ctx, NSDictionary *d, const char *idCStr
     }
 
     if (outExplicitSeed) *outExplicitSeed = (hasSeed > 0) ? 1 : 0;
-    uint64_t rngState = (hasSeed > 0) ? seed : ctx->rngState;
+    uint64_t rngState = (hasSeed > 0) ? seed : st->rngState;
     memset(req, 0, sizeof(*req));
     req->promptIds = promptIds;
     req->promptLen = promptLen;
@@ -172,26 +170,26 @@ static int parse_request(EngineContext *ctx, NSDictionary *d, const char *idCStr
     return 0;
 }
 
-int engine_serve_stdio(EngineContext *ctx) {
+int engine_serve_stdio(EngineState *st) {
     double tWarm0 = now_ms();
-    engine_warmup_gpu(ctx);
-    prefix_cache_prewarm_efforts(ctx);
-    double totalLoadSec = (ctx->loadMs + (now_ms() - tWarm0)) / 1000.0;
+    engine_warmup_gpu(st);
+    engine_prewarm_efforts(st);
+    double totalLoadSec = (st->loadMs + (now_ms() - tWarm0)) / 1000.0;
 
     fprintf(stdout,
             "{\"type\":\"ready\",\"model\":\"%s\",\"mode\":\"%s\",\"lmhead\":\"%s\",\"maxCtx\":%u,\"prefillB\":%u,\"mlock\":%s,\"lockedGB\":%.2f,\"prefixCacheSlots\":%d,\"prewarmedEfforts\":%d,\"prewarmedPrefixes\":%d,\"residency\":\"%s\",\"weights\":\"%s\",\"rssGB\":%.2f,\"loadSec\":%.2f}\n",
             MODEL_NAME,
-            ctx->cfg.modeStr,
-            serve_lmhead_str(ctx->cfg.lmHeadMode),
-            ctx->cfg.maxCtx,
-            ctx->cfg.prefillB,
-            ctx->cfg.useMlock ? "true" : "false",
-            ctx->lockedBytes / 1e9,
-            ctx->prefixCache.maxSlots,
-            ctx->prefixCache.prewarmedEfforts,
-            ctx->prefixCache.prewarmedPrefixes,
-            ctx->residencySet ? "pinned" : "standard",
-            ctx->usingBundle ? "bundle" : "dir",
+            st->cfg.modeStr,
+            serve_lmhead_str(st->cfg.lmHeadMode),
+            st->cfg.maxCtx,
+            st->cfg.prefillB,
+            st->cfg.useMlock ? "true" : "false",
+            st->lockedBytes / 1e9,
+            st->prefixCache.maxSlots,
+            st->prefixCache.prewarmedEfforts,
+            st->prefixCache.prewarmedPrefixes,
+            st->residencyPinned ? "pinned" : "standard",
+            st->usingBundle ? "bundle" : "dir",
             get_rss_gb(),
             totalLoadSec);
     fflush(stdout);
@@ -222,13 +220,13 @@ int engine_serve_stdio(EngineContext *ctx) {
             uint32_t *promptIds = NULL;
             uint32_t stopIds[16];
             int explicitSeed = 0;
-            if (parse_request(ctx, reqDict, idCStr, &genReq, &promptIds, stopIds, &explicitSeed) != 0) continue;
+            if (parse_request(st, reqDict, idCStr, &genReq, &promptIds, stopIds, &explicitSeed) != 0) continue;
             genReq.onToken = emit_token_cb;
             genReq.onTokenUser = (void *)idCStr;
             genReq.outTokens = NULL;
 
-            GenerateResult res = engine_generate(ctx, &genReq);
-            if (!explicitSeed) ctx->rngState = res.rngState;
+            GenerateResult res = engine_generate(st, &genReq);
+            if (!explicitSeed) st->rngState = res.rngState;
             uint32_t promptLen = genReq.promptLen;
             free(promptIds);
 

@@ -55,6 +55,7 @@
     "includes": [
       "**",
       "!node_modules",
+      "!.agents",
       "!artifacts",
       "!checkpoints",
       "!skills",

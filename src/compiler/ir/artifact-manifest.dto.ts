@@ -5,15 +5,26 @@ import { ModelSpecSchema } from './model-spec.dto';
 import { ArtifactTokenizerSchema } from './tokenizer-spec.dto';
 import { TuningSpecSchema } from './tuning.dto';
 
+export const ARTIFACT_LAYOUTS = ['single', 'split'] as const;
+export const ArtifactLayoutSchema = z.enum(ARTIFACT_LAYOUTS);
+export type ArtifactLayout = z.infer<typeof ArtifactLayoutSchema>;
+
 export const ArtifactPathsSchema = z.object({
   srcDir: z.string().min(1),
   shadersDir: z.string().min(1).optional(),
   binDir: z.string().min(1),
   weightsDir: z.string().min(1),
   weightsBundle: z.string().min(1).optional(),
+  /* v2 shipping layout: single = engine.m/engine.cu, split = engine.h + engine.c + backend. */
+  layout: ArtifactLayoutSchema.optional(),
   engineSource: z.string().min(1).optional(),
-  repackSource: z.string().min(1).optional(),
+  engineHeader: z.string().min(1).optional(),
+  backendSource: z.string().min(1).optional(),
+  engineSources: z.array(z.string().min(1)).min(1).optional(),
   engineBinary: z.string().min(1),
+  draftLibrary: z.string().min(1).optional(),
+  /* Legacy fields still accepted when loading pre-F1 manifests. */
+  repackSource: z.string().min(1).optional(),
   repackBinary: z.string().min(1).optional(),
 });
 export type ArtifactPaths = z.infer<typeof ArtifactPathsSchema>;

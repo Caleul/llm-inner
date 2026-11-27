@@ -10,7 +10,9 @@ export class ChatPrefixBuilder {
   static build(spec: ModelSpec, tokenizerPath: string): readonly ChatPrefixVector[] {
     const doc = JSON.parse(readFileSync(tokenizerPath, 'utf8')) as HfTokenizerJson;
     const tokenizer = new BpeTokenizer(doc, {
+      preTokenizerId: spec.tokenizer.preTokenizerId,
       preTokenizerPattern: spec.tokenizer.preTokenizerPattern,
+      normalizer: spec.tokenizer.normalizer,
     });
     return chatPrefixDefinitions(spec.chatTemplate).map((entry) => ({
       name: entry.name,

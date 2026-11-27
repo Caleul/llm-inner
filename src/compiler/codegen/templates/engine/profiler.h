@@ -1,7 +1,8 @@
 #ifndef LLM_INNER_PROFILER_H
 #define LLM_INNER_PROFILER_H
 
-#include "engine_types.h"
+#include "engine.h"
+#include "engine_metal_types.h"
 
 void engine_run_profile(EngineContext *ctx);
 

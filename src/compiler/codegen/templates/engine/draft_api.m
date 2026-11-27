@@ -28,12 +28,12 @@ int llm_draft_client_open(
     char weightsPath[1024];
     snprintf(dylibPath, sizeof(dylibPath), "%s/bin/libllm_draft.dylib", artifactDir);
     if (resolve_draft_weights(artifactDir, weightsPath, sizeof(weightsPath)) != 0) {
-        fprintf(stderr, "ERROR: draft weights not found in %s\n", artifactDir);
+        fprintf(stderr, "WARN: draft weights not found in %s\n", artifactDir);
         return -1;
     }
     void *dl = dlopen(dylibPath, RTLD_NOW | RTLD_LOCAL);
     if (!dl) {
-        fprintf(stderr, "ERROR: dlopen(%s) failed: %s\n", dylibPath, dlerror());
+        fprintf(stderr, "WARN: dlopen(%s) failed: %s\n", dylibPath, dlerror());
         return -1;
     }
     client->dlHandle  = dl;
@@ -46,23 +46,24 @@ int llm_draft_client_open(
     client->destroyFn = (LlmDraftDestroyFn)dlsym(dl, "llm_draft_destroy");
     if (!client->createFn || !client->vocabFn || !client->prefillFn ||
         !client->feedFn || !client->proposeFn || !client->commitFn || !client->destroyFn) {
-        fprintf(stderr, "ERROR: %s is missing required draft API symbols\n", dylibPath);
+        fprintf(stderr, "WARN: %s is missing required draft API symbols\n", dylibPath);
         llm_draft_client_close(client);
         return -1;
     }
     void *h = client->createFn(weightsPath, maxCtx, 64u, 1, 24);
     if (!h) {
-        fprintf(stderr, "ERROR: failed to initialize draft model from %s\n", weightsPath);
+        fprintf(stderr, "WARN: failed to initialize draft model from %s\n", weightsPath);
         llm_draft_client_close(client);
         return -1;
     }
     client->draftHandle = h;
     client->vocabSize = client->vocabFn(h);
     if (client->vocabSize != expectedVocab) {
-        fprintf(stderr, "ERROR: draft vocab (%u) != target vocab (%u)\n",
+        fprintf(stderr, "ERROR: draft vocab (%u) != target vocab (%u); the external draft "
+                        "must share the target vocabulary\n",
                 client->vocabSize, expectedVocab);
         llm_draft_client_close(client);
-        return -1;
+        return -2;
     }
     return 0;
 }
@@ -84,7 +85,7 @@ void llm_draft_client_close(LlmDraftClient *client) {
 #define DRAFT_MAX_SNAP 8
 
 typedef struct {
-    EngineContext ctx;
+    EngineState state;
     int activeSlot;
     int activeMSlot;
     int hasPending;
@@ -117,7 +118,7 @@ static void draft_encode_restore(DraftRuntime *rt, id<MTLCommandBuffer> cb) {
         return;
     }
 #if HAS_DELTANET
-    EngineContext *ctx = &rt->ctx;
+    EngineContext *ctx = (EngineContext *)rt->state.backend;
     int s = rt->pendingRestoreSnap;
     id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
     for (int di = 0; di < NUM_DELTANET_LAYERS; di++) {
@@ -162,32 +163,33 @@ DRAFT_EXPORT void *llm_draft_create(
         cfg.mipsK = (mipsK >= 1 && mipsK <= (int)MIPS_MAX_K) ? mipsK : 24;
         cfg.maxCtx = (maxCtx >= 256u) ? maxCtx : DEFAULT_BATCH_CTX;
         cfg.prefillB = (prefillB >= 1u && prefillB <= MAX_PREFILL_B) ? prefillB : ((MAX_PREFILL_B >= 64u) ? 64u : MAX_PREFILL_B);
+        cfg.prefillBAuto = 0;
         cfg.weightsDir = weightsPath;
         cfg.shadersDir = "src/shaders";
         cfg.prefixCacheSlots = 0;
         cfg.prewarmEffort = PREWARM_OFF;
         cfg.useMlock = 0;
         cfg.useMlockKv = 0;
-        if (engine_init(&rt->ctx, &cfg) != 0) {
+        if (engine_state_init(&rt->state, &cfg) != 0) {
             free(rt);
             return NULL;
         }
-        rt->bStepToks = [rt->ctx.dev newBufferWithLength:16u * sizeof(uint32_t)
+        rt->bStepToks = [((EngineContext *)rt->state.backend)->dev newBufferWithLength:16u * sizeof(uint32_t)
                                                 options:MTLResourceStorageModeShared];
         if (!rt->bStepToks) {
-            engine_free(&rt->ctx);
+            engine_state_free(&rt->state);
             free(rt);
             return NULL;
         }
 #if HAS_DELTANET
         for (int s = 1; s < DRAFT_MAX_SNAP; s++) {
             for (int di = 0; di < NUM_DELTANET_LAYERS; di++) {
-                rt->snapM[s][di] = [rt->ctx.dev newBufferWithLength:rt->ctx.deltaMSlotBytes
+                rt->snapM[s][di] = [((EngineContext *)rt->state.backend)->dev newBufferWithLength:((EngineContext *)rt->state.backend)->deltaMSlotBytes
                                                             options:MTLResourceStorageModePrivate];
-                rt->snapC[s][di] = [rt->ctx.dev newBufferWithLength:rt->ctx.deltaCSlotBytes
+                rt->snapC[s][di] = [((EngineContext *)rt->state.backend)->dev newBufferWithLength:((EngineContext *)rt->state.backend)->deltaCSlotBytes
                                                             options:MTLResourceStorageModePrivate];
                 if (!rt->snapM[s][di] || !rt->snapC[s][di]) {
-                    engine_free(&rt->ctx);
+                    engine_state_free(&rt->state);
                     free(rt);
                     return NULL;
                 }
@@ -208,8 +210,8 @@ DRAFT_EXPORT int llm_draft_prefill(void *handle, const uint32_t *toks, uint32_t 
     if (!handle || !toks || len == 0u) return -1;
     @autoreleasepool {
         DraftRuntime *rt = (DraftRuntime *)handle;
-        EngineContext *ctx = &rt->ctx;
-        engine_reset_state(ctx);
+        EngineContext *ctx = (EngineContext *)rt->state.backend;
+        metal_reset_state(&rt->state);
         rt->activeSlot = 0;
         rt->activeMSlot = 0;
         rt->hasPending = 0;
@@ -218,8 +220,9 @@ DRAFT_EXPORT int llm_draft_prefill(void *handle, const uint32_t *toks, uint32_t 
 
         draft_ensure_warm(ctx, len);
         memcpy([ctx->bWarmTok contents], toks, (size_t)len * sizeof(uint32_t));
-        int useExact = (ctx->cfg.lmHeadMode == LMHEAD_EXACT_I8) ? 1 : 0;
-        run_prefill_segment(ctx, 0u, len, 0u, &rt->activeSlot, &rt->activeMSlot, 0, useExact, NULL);
+        int useExact = (rt->state.cfg.lmHeadMode == LMHEAD_EXACT_I8) ? 1 : 0;
+        run_prefill_segment(ctx, toks, 0u, len, 0u, NULL, &rt->activeSlot, &rt->activeMSlot, 0,
+                            useExact, NULL, NULL);
         return 0;
     }
 }
@@ -233,7 +236,7 @@ DRAFT_EXPORT int llm_draft_feed(
     if (!handle || !toks || count == 0u) return 0;
     @autoreleasepool {
         DraftRuntime *rt = (DraftRuntime *)handle;
-        EngineContext *ctx = &rt->ctx;
+        EngineContext *ctx = (EngineContext *)rt->state.backend;
         uint32_t total = count + (rt->hasPending ? 1u : 0u);
         uint32_t basePos = rt->hasPending ? rt->pendingPos : startPos;
         draft_ensure_warm(ctx, total);
@@ -250,7 +253,7 @@ DRAFT_EXPORT int llm_draft_feed(
         uint32_t pos = 0u;
         while (pos < total) {
             uint32_t chunk = total - pos;
-            if (chunk > ctx->cfg.prefillB) chunk = ctx->cfg.prefillB;
+            if (chunk > rt->state.cfg.prefillB) chunk = rt->state.cfg.prefillB;
             uint32_t nextSlot = (rt->activeSlot == 0) ? 1u : 0u;
             id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
             encode_main_tree_layers(ctx, enc, ctx->bWarmTok, (size_t)pos * sizeof(uint32_t),
@@ -277,9 +280,9 @@ DRAFT_EXPORT int llm_draft_propose(
     if (!handle || !outToks || maxD == 0u) return 0;
     @autoreleasepool {
         DraftRuntime *rt = (DraftRuntime *)handle;
-        EngineContext *ctx = &rt->ctx;
+        EngineContext *ctx = (EngineContext *)rt->state.backend;
         if (maxD >= DRAFT_MAX_SNAP) maxD = DRAFT_MAX_SNAP - 1u;
-        int useExact = (ctx->cfg.lmHeadMode == LMHEAD_EXACT_I8) ? 1 : 0;
+        int useExact = (rt->state.cfg.lmHeadMode == LMHEAD_EXACT_I8) ? 1 : 0;
 
         uint32_t *stepToks = (uint32_t *)[rt->bStepToks contents];
         stepToks[0] = startTok;
@@ -374,7 +377,7 @@ DRAFT_EXPORT void llm_draft_destroy(void *handle) {
     if (!handle) return;
     @autoreleasepool {
         DraftRuntime *rt = (DraftRuntime *)handle;
-        engine_free(&rt->ctx);
+        engine_state_free(&rt->state);
         *rt = (DraftRuntime){ 0 };
         free(rt);
     }

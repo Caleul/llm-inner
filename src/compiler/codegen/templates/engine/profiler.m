@@ -2,6 +2,7 @@
 #include "layer_dispatch.h"
 #include "layer_ops.h"
 #include "mtp_engine.h"
+#include "trace.h"
 #include "utils.h"
 #include <stdio.h>
 #include <string.h>
@@ -17,9 +18,12 @@ void engine_run_profile(EngineContext *ctx) {
            "B", "LUT4b", "TFLOPS", "DeltaNet", "FlashAttn", "Norms/Swi", "ExactLM8", "Sum(Ex)", "tok/s");
     uint32_t profBs[] = { 1, 3, 4, 6, 8, 16, 32, 64, 128, 256, 512 };
     int nProf = (int)(sizeof(profBs) / sizeof(profBs[0]));
+    uint32_t profileBaseCtx = (ctx->cfg.profileCtx > 0) ? (uint32_t)ctx->cfg.profileCtx : 128u;
+    if (profileBaseCtx + 16u >= ctx->cfg.maxCtx) profileBaseCtx = ctx->cfg.maxCtx - 17u;
+    uint32_t profileBMax = (ctx->cfg.profileBMax > 0) ? (uint32_t)ctx->cfg.profileBMax : 512u;
     for (int bi = 0; bi < nProf; bi++) {
         uint32_t B = profBs[bi];
-        if (B > MAX_PREFILL_B) continue;
+        if (B > ctx->prefillCap || B > profileBMax) continue;
         uint32_t st = xt_stride_for_B(B);
         uint32_t uM4 = (uint32_t)ctx->cfg.useMitchell;
         int isPref = (B > 8u) ? 1 : 0;
@@ -39,8 +43,9 @@ void engine_run_profile(EngineContext *ctx) {
         }
         AttnTreeHost ap;
         memset(&ap, 0, sizeof(ap));
-        ap.basePos = 128; ap.maxCtx = ctx->cfg.maxCtx; ap.B = B; ap.stride = st; ap.useM4 = uM4;
+        ap.basePos = profileBaseCtx; ap.maxCtx = ctx->cfg.maxCtx; ap.B = B; ap.stride = st; ap.useM4 = uM4;
         ap.linearCausal = isPref ? 1u : 0u;
+        ap.pad0 = (ctx->cfg.useRopeTable && isPref && B >= 16u) ? 1u : 0u;
         if (!isPref) {
             for (uint32_t b = 0; b < B; b++) { ap.depth[b] = b; ap.ancMask[b] = (1u << (b + 1u)) - 1u; }
         }
@@ -153,6 +158,11 @@ void engine_run_profile(EngineContext *ctx) {
                     [enc setBuffer:ctx->bufInvFreq offset:0 atIndex:3];
                     [enc setBuffer:ctx->bufKCache[ai] offset:0 atIndex:4];
                     [enc setBuffer:ctx->bufVCache[ai] offset:0 atIndex:5];
+                    [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:7];
+#if MODEL_KV_INT8
+                    [enc setBuffer:ctx->bufKScale[ai] offset:0 atIndex:8];
+                    [enc setBuffer:ctx->bufVScale[ai] offset:0 atIndex:9];
+#endif
                     [enc setBytes:&ap length:sizeof(ap) atIndex:6];
                     [enc dispatchThreadgroups:MTLSizeMake(ATTN_KVH, B, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
                     encode_attn_flash(ctx, enc, L, ai, &ap);
@@ -374,4 +384,12 @@ void engine_run_profile(EngineContext *ctx) {
     printf("  MTP 1-CB Draft Times: MTP3=%.2f ms | MTP4=%.2f ms | Tree6=%.2f ms | Tree8=%.2f ms | RSS=%.2f GB\n",
            tM3, tM4, tT6, tT8, get_rss_gb());
 #endif
+    if (ctx->cfg.doTrace) {
+        printf("  Trace totals: dispatches=%llu setB=%llu setBy=%llu cbs=%llu cbWall=%.1f ms gpu=%.1f ms\n",
+               (unsigned long long)ctx->state->trace.dispatches,
+               (unsigned long long)ctx->state->trace.setBufferCalls,
+               (unsigned long long)ctx->state->trace.setBytesCalls,
+               (unsigned long long)ctx->state->trace.commandBuffers,
+               ctx->state->trace.cbWallMs, ctx->state->trace.gpuMs);
+    }
 }

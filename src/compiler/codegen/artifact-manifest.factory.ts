@@ -1,7 +1,12 @@
 import { relative } from 'node:path';
-import { ArtifactManifest, ArtifactManifestV2Schema } from '../ir/artifact-manifest.dto';
+import {
+  ArtifactLayout,
+  ArtifactManifest,
+  ArtifactManifestV2Schema,
+} from '../ir/artifact-manifest.dto';
 import { BackendDescriptor } from '../ir/backend.dto';
 import { ModelSpec } from '../ir/model-spec.dto';
+import { TokenizerAssets } from './artifact-assets';
 
 export interface ArtifactManifestInput {
   readonly rootDir: string;
@@ -11,14 +16,14 @@ export interface ArtifactManifestInput {
   readonly binDir: string;
   readonly weightsDir: string;
   readonly weightsBundle: string | null;
-  readonly tokenizerPath: string;
-  readonly tokenizerSpecPath: string;
-  readonly chatTemplatePath: string;
-  readonly chatSourcePath: string | null;
+  readonly tokenizer: TokenizerAssets;
+  readonly layout: ArtifactLayout;
   readonly engineSource: string;
-  readonly repackSource: string;
+  readonly engineHeader: string | null;
+  readonly backendSource: string | null;
+  readonly engineSources: readonly string[];
   readonly engineBinary: string;
-  readonly repackBinary: string;
+  readonly draftLibrary: string | null;
   readonly spec: ModelSpec;
   readonly backend: BackendDescriptor;
   readonly certified: boolean;
@@ -43,23 +48,27 @@ export class ArtifactManifestFactory {
         binDir: rel(input.binDir),
         weightsDir: rel(weights),
         ...(input.weightsBundle ? { weightsBundle: rel(input.weightsBundle) } : {}),
-        engineSource: rel(input.engineSource),
-        repackSource: rel(input.repackSource),
+        layout: input.layout,
+        ...(input.engineSource ? { engineSource: rel(input.engineSource) } : {}),
+        ...(input.engineHeader ? { engineHeader: rel(input.engineHeader) } : {}),
+        ...(input.backendSource ? { backendSource: rel(input.backendSource) } : {}),
+        engineSources: input.engineSources.map(rel),
         engineBinary: rel(input.engineBinary),
-        repackBinary: rel(input.repackBinary),
+        ...(input.draftLibrary ? { draftLibrary: rel(input.draftLibrary) } : {}),
       },
       spec: input.spec,
       backend: input.backend,
       tokenizer: {
         ...input.spec.tokenizer,
-        path: rel(input.tokenizerPath),
-        specPath: rel(input.tokenizerSpecPath),
+        path: rel(input.tokenizer.path),
+        entry: input.tokenizer.entry,
+        ...(input.tokenizer.fallbackPath
+          ? { fallbackPath: rel(input.tokenizer.fallbackPath) }
+          : {}),
       },
       chat: {
         format: input.spec.chatTemplate,
         toolProtocol: input.spec.toolProtocol,
-        templatePath: rel(input.chatTemplatePath),
-        ...(input.chatSourcePath ? { sourcePath: rel(input.chatSourcePath) } : {}),
       },
       tuning: input.spec.tuning,
       certification: {

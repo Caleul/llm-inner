@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-26T21:37:44.438Z",
+  "generatedAt": "2026-11-27T12:49:42.454Z",
   "profileId": "qwen3_5_hybrid",
   "checkpointDir": "/Users/caleul/Documents/Work/Projects/llm-inner/checkpoints/Qwen3.8-27B-original",
   "model": {
@@ -13,10 +13,15 @@
     "binDir": "bin",
     "weightsDir": "model.weights",
     "weightsBundle": "model.weights",
-    "engineSource": "src/engine.m",
-    "repackSource": "src/repack.c",
-    "engineBinary": "bin/engine",
-    "repackBinary": "bin/repack"
+    "layout": "split",
+    "engineSource": "src/engine_metal.m",
+    "engineHeader": "src/engine.h",
+    "backendSource": "src/engine_metal.m",
+    "engineSources": [
+      "src/engine.c",
+      "src/engine_metal.m"
+    ],
+    "engineBinary": "bin/engine"
   },
   "spec": {
     "modelName": "qwen3.8-27b",
@@ -101,6 +106,7 @@
       "numKvHeads": 4,
       "headDim": 256,
       "outputGate": true,
+      "qkNorm": true,
       "ropeDim": 64,
       "ropeTheta": 10000000
     },
@@ -115,7 +121,7 @@
       "dedicatedEmbeddings": false
     },
     "quantization": {
-      "weightFormat": "superblock512_q4",
+      "weightFormat": "sb512_q4",
       "lmHeadFormat": "exact_i8",
       "embedFormat": "b8",
       "superblockWeights": 512,
@@ -126,26 +132,18 @@
     "toolProtocol": "qwen_xml",
     "tokenizer": {
       "kind": "hf-bpe",
+      "preTokenizerId": "qwen2",
       "preTokenizerPattern": "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\s\\p{L}\\p{M}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+      "normalizer": "NFC",
       "byteFallback": true
     },
     "tuning": {
-      "mode": "mtp3",
+      "mode": "hybrid",
       "lmhead": "exact_i8",
       "maxCtx": 8192,
       "prefillB": 256,
-      "prefixCache": 5,
+      "prefixCache": 2,
       "prewarmEffort": "lazy",
-      "experiments": {
-        "wideTreeSupermatrix": {
-          "enabled": true,
-          "maxVerifyBatch": 6,
-          "treeWidth": 4,
-          "treeDepth": 4,
-          "horizontalFusion": true,
-          "exactArithmetic": true
-        }
-      },
       "options": {}
     },
     "eosTokenIds": [
@@ -179,38 +177,46 @@
       "swiglu",
       "exact_i8_lmhead",
       "sampling"
-    ]
+    ],
+    "supportedOps": [
+      "rmsnorm",
+      "sb512_gemv",
+      "swiglu",
+      "rope",
+      "flash_attention",
+      "deltanet",
+      "exact_i8_lmhead",
+      "qpack_lmhead",
+      "sampling"
+    ],
+    "supportedExperiments": [
+      "wide_tree_supermatrix",
+      "horizontal_fusion"
+    ],
+    "limits": {
+      "wideTreeMaxVerifyBatch": 4
+    }
   },
   "tokenizer": {
     "kind": "hf-bpe",
+    "preTokenizerId": "qwen2",
     "preTokenizerPattern": "(?:'[sS]|'[tT]|'[rR][eE]|'[vV][eE]|'[mM]|'[lL][lL]|'[dD])|[^\\r\\n\\p{L}\\p{N}]?[\\p{L}\\p{M}]+|\\p{N}| ?[^\\s\\p{L}\\p{M}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+",
+    "normalizer": "NFC",
     "byteFallback": true,
-    "path": "tokenizer/tokenizer.json",
-    "specPath": "tokenizer/spec.json"
+    "path": "model.weights",
+    "entry": "bpe_encoder.bin"
   },
   "chat": {
     "format": "chatml",
-    "toolProtocol": "qwen_xml",
-    "templatePath": "chat/template.json",
-    "sourcePath": "chat/template.jinja"
+    "toolProtocol": "qwen_xml"
   },
   "tuning": {
-    "mode": "mtp3",
+    "mode": "hybrid",
     "lmhead": "exact_i8",
     "maxCtx": 8192,
     "prefillB": 256,
-    "prefixCache": 5,
+    "prefixCache": 2,
     "prewarmEffort": "lazy",
-    "experiments": {
-      "wideTreeSupermatrix": {
-        "enabled": true,
-        "maxVerifyBatch": 6,
-        "treeWidth": 4,
-        "treeDepth": 4,
-        "horizontalFusion": true,
-        "exactArithmetic": true
-      }
-    },
     "options": {}
   },
   "certification": {

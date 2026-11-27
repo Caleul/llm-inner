@@ -1,7 +1,7 @@
 #ifndef LLM_INNER_ENGINE_SAMPLER_H
 #define LLM_INNER_ENGINE_SAMPLER_H
 
-#include "engine_types.h"
+#include "engine.h"
 
 uint32_t sample_from_logits(
     const float *logits,

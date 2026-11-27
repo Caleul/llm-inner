@@ -1,86 +1,67 @@
-import { existsSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Injectable } from '@nestjs/common';
-import { BuiltArtifactResult, ToolchainContract } from './toolchain.contract';
-
-function needsBuild(srcPath: string, binPath: string, force: boolean): boolean {
-  if (force || !existsSync(binPath)) {
-    return true;
-  }
-  return statSync(srcPath).mtimeMs > statSync(binPath).mtimeMs;
-}
+import { detectMetalLayout, manifestDraftLibrary, needsBuild } from './metal-build-support';
+import { compileMetal } from './metal-compiler';
+import { BuildArtifactOptions, BuiltArtifactResult, ToolchainContract } from './toolchain.contract';
 
 @Injectable()
 export class ClangMetalAdapter extends ToolchainContract {
   readonly id = 'metal';
 
-  private async runCompiler(args: readonly string[], label: string): Promise<void> {
-    const code = await Bun.spawn([...args], {
-      stdio: ['inherit', 'inherit', 'inherit'],
-    }).exited;
-    if (code !== 0) {
-      throw new Error(`Native build failed for ${label} (clang exit ${code})`);
-    }
-  }
-
-  private static engineArgs(src: string, out: string, extra: readonly string[] = []): string[] {
-    const frameworks = ['-framework', 'Metal', '-framework', 'Foundation', '-lm'];
-    return ['clang', '-O3', '-mcpu=native', ...extra, src, '-fobjc-arc', ...frameworks, '-o', out];
-  }
-
-  async buildArtifact(artifactDir: string, force: boolean): Promise<BuiltArtifactResult> {
+  async buildArtifact(
+    artifactDir: string,
+    force: boolean,
+    options?: BuildArtifactOptions,
+  ): Promise<BuiltArtifactResult> {
     const rootDir = resolve(artifactDir);
     const srcDir = join(rootDir, 'src');
     const binDir = join(rootDir, 'bin');
-    const engineSrc = join(srcDir, 'engine.m');
-    const repackSrc = join(srcDir, 'repack.c');
+    const layout = detectMetalLayout(srcDir);
     const engineBin = join(binDir, 'engine');
     const draftLib = join(binDir, 'libllm_draft.dylib');
-    const repackBin = join(binDir, 'repack');
-    const testsSrc = join(srcDir, 'engine_tests.m');
-    const testsBin = join(binDir, 'engine-tests');
-
-    if (!existsSync(engineSrc) || !existsSync(repackSrc)) {
-      throw new Error(`Missing amalgamated sources (engine.m / repack.c) in ${srcDir}`);
-    }
+    const draftEnabled = options?.draftLibrary ?? manifestDraftLibrary(rootDir);
     mkdirSync(binDir, { recursive: true });
-    rmSync(join(binDir, 'superblock512-repack'), { force: true });
-    rmSync(join(binDir, 'lmhead-exact-i8-repack'), { force: true });
-
-    if (needsBuild(engineSrc, engineBin, force)) {
-      await this.runCompiler(ClangMetalAdapter.engineArgs(engineSrc, engineBin), 'engine');
+    for (const stale of [
+      'engine-tests',
+      'repack',
+      'engine.compat',
+      'superblock512-repack',
+      'lmhead-exact-i8-repack',
+    ]) {
+      rmSync(join(binDir, stale), { force: true });
     }
-    if (needsBuild(engineSrc, draftLib, force)) {
-      await this.runCompiler(
-        ClangMetalAdapter.engineArgs(engineSrc, draftLib, [
-          '-DCOMPILE_DRAFT_LIB=1',
-          '-dynamiclib',
-          '-fvisibility=hidden',
-        ]),
-        'libllm_draft.dylib',
-      );
+    if (needsBuild(layout.sources, engineBin, force)) {
+      await compileMetal(layout, engineBin, {}, 'engine');
     }
-    const hasTests = existsSync(testsSrc);
-    if (
-      hasTests &&
-      (needsBuild(testsSrc, testsBin, force) || needsBuild(engineSrc, testsBin, false))
-    ) {
-      await this.runCompiler(
-        ClangMetalAdapter.engineArgs(testsSrc, testsBin, [`-I${srcDir}`]),
-        'engine-tests',
-      );
-    }
-    if (needsBuild(repackSrc, repackBin, force)) {
-      await this.runCompiler(
-        ['clang', '-O3', '-mcpu=native', repackSrc, '-lm', '-o', repackBin],
-        'repack',
-      );
+    if (draftEnabled) {
+      if (needsBuild(layout.sources, draftLib, force)) {
+        await compileMetal(
+          layout,
+          draftLib,
+          {
+            defines: ['-DCOMPILE_DRAFT_LIB=1'],
+            linkFlags: [
+              '-dynamiclib',
+              '-fvisibility=hidden',
+              '-install_name',
+              '@rpath/libllm_draft.dylib',
+            ],
+          },
+          'libllm_draft.dylib',
+        );
+      }
+    } else {
+      rmSync(draftLib, { force: true });
     }
     return {
       artifactDir: rootDir,
       engineBinary: engineBin,
-      repackBinaries: [repackBin],
-      testBinary: hasTests ? testsBin : null,
+      layout: layout.layout,
+      engineSources: layout.sources,
+      ...(draftEnabled ? { draftLibrary: draftLib } : {}),
+      repackBinaries: [],
+      testBinary: null,
     };
   }
 

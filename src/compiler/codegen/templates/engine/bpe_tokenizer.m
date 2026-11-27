@@ -1,4 +1,5 @@
 #include "bpe_tokenizer.h"
+#import <CoreFoundation/CoreFoundation.h>
 #import <Foundation/Foundation.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,13 +46,14 @@ int bpe_load_mem(BpeEncoder *enc, const uint8_t *data, size_t size) {
     memcpy(&numSpec, data + 12, 4);
     memcpy(&blobBytes, data + 16, 4);
     memcpy(&tplKind, data + 20, 4);
-    if (magic != BPE_MAGIC || (version != 1u && version != BPE_VERSION) ||
+    if (magic != BPE_MAGIC || version < 1u || version > BPE_VERSION ||
         tableCap == 0u || (tableCap & (tableCap - 1u)) != 0u || tableCap > (1u << 28)) {
         return -1;
     }
     size_t slotsBytes = (size_t)tableCap * sizeof(BpeMergeSlot);
     size_t specsBytes = (size_t)numSpec * sizeof(BpeSpecialEntry);
-    if (numSpec > 65536u || hdrBytes + slotsBytes + specsBytes + (size_t)blobBytes > size) return -1;
+    size_t planOff = hdrBytes + slotsBytes + specsBytes + (size_t)blobBytes;
+    if (numSpec > 65536u || planOff > size || (version >= 3u && size - planOff < 16u)) return -1;
     const BpeSpecialEntry *specials = (const BpeSpecialEntry *)(data + hdrBytes + slotsBytes);
     for (uint32_t s = 0; s < numSpec; s++) {
         if ((uint64_t)specials[s].strOff + specials[s].strLen > blobBytes) return -1;
@@ -69,6 +71,23 @@ int bpe_load_mem(BpeEncoder *enc, const uint8_t *data, size_t size) {
     enc->slots = slots;
     enc->specials = specials;
     enc->specialBlob = data + hdrBytes + slotsBytes + specsBytes;
+    enc->pretokenizerId = BPE_PRETOK_CUSTOM;
+    enc->normalizerId = BPE_NORM_NFC;
+    if (version >= 3u) {
+        uint32_t pt = 0, norm = 0, patLen = 0, reserved = 0;
+        memcpy(&pt, data + planOff + 0, 4);
+        memcpy(&norm, data + planOff + 4, 4);
+        memcpy(&patLen, data + planOff + 8, 4);
+        memcpy(&reserved, data + planOff + 12, 4);
+        (void)reserved;
+        if (pt > BPE_PRETOK_NONE || norm > BPE_NORM_NFKC || 16u + (size_t)patLen > size - planOff) {
+            return -1;
+        }
+        enc->pretokenizerId = pt;
+        enc->normalizerId = norm;
+        enc->pretokenizerPattern = (const char *)(data + planOff + 16);
+        enc->pretokenizerPatternLen = patLen;
+    }
     enc->loaded = 1;
     return 0;
 }
@@ -175,6 +194,223 @@ static uint32_t bpe_merge_piece(
     return emitted;
 }
 
+/* ---- UTF-8 classification used by the Qwen2/Llama3 scanners ---- */
+
+static size_t bpe_utf8_next(const uint8_t *s, size_t len, size_t pos, uint32_t *cp) {
+    uint8_t c = s[pos];
+    if (c < 0x80u) {
+        *cp = c;
+        return 1u;
+    }
+    size_t need = (c >= 0xF0u) ? 3u : (c >= 0xE0u) ? 2u : (c >= 0xC0u) ? 1u : 0u;
+    if (need == 0u || pos + need >= len) {
+        *cp = c;
+        return 1u;
+    }
+    uint32_t v = (need == 1u) ? (c & 0x1Fu) : (need == 2u) ? (c & 0x0Fu) : (c & 0x07u);
+    for (size_t i = 1u; i <= need; i++) v = (v << 6) | (s[pos + i] & 0x3Fu);
+    *cp = v;
+    return need + 1u;
+}
+
+static int bpe_cs_has(CFCharacterSetRef set, uint32_t cp) {
+    return CFCharacterSetIsLongCharacterMember(set, (UTF32Char)cp) ? 1 : 0;
+}
+
+static int bpe_is_mark(uint32_t cp) {
+    return bpe_cs_has(CFCharacterSetGetPredefined(kCFCharacterSetNonBase), cp);
+}
+
+/* CoreFoundation's Letter set includes combining marks; strip them for \p{L}. */
+static int bpe_is_letter(uint32_t cp) {
+    return bpe_cs_has(CFCharacterSetGetPredefined(kCFCharacterSetLetter), cp) && !bpe_is_mark(cp);
+}
+
+static int bpe_is_number(uint32_t cp) {
+    if (bpe_cs_has(CFCharacterSetGetPredefined(kCFCharacterSetDecimalDigit), cp)) return 1;
+    return bpe_cs_has(CFCharacterSetGetPredefined(kCFCharacterSetAlphaNumeric), cp) &&
+           !bpe_is_letter(cp) && !bpe_is_mark(cp);
+}
+
+static int bpe_is_space(uint32_t cp) {
+    return bpe_cs_has(CFCharacterSetGetPredefined(kCFCharacterSetWhitespaceAndNewline), cp);
+}
+
+static int bpe_is_newline(uint32_t cp) {
+    return cp == '\r' || cp == '\n';
+}
+
+static int bpe_contraction(const uint8_t *s, size_t len, size_t pos, int llama3, size_t *end) {
+    if (pos + 1u >= len || s[pos] != '\'') return 0;
+    uint8_t c = (uint8_t)(s[pos + 1u] | 0x20u);
+    if (llama3) {
+        if (c == 's' || c == 't' || c == 'm' || c == 'd') {
+            *end = pos + 2u;
+            return 1;
+        }
+        if ((c == 'r' && pos + 2u < len && (s[pos + 2u] | 0x20u) == 'e') ||
+            (c == 'v' && pos + 2u < len && (s[pos + 2u] | 0x20u) == 'e') ||
+            (c == 'l' && pos + 2u < len && (s[pos + 2u] | 0x20u) == 'l')) {
+            *end = pos + 3u;
+            return 1;
+        }
+        return 0;
+    }
+    if ((c == 'r' && pos + 2u < len && (s[pos + 2u] | 0x20u) == 'e') ||
+        (c == 'v' && pos + 2u < len && (s[pos + 2u] | 0x20u) == 'e') ||
+        (c == 'l' && pos + 2u < len && (s[pos + 2u] | 0x20u) == 'l')) {
+        *end = pos + 3u;
+        return 1;
+    }
+    if (c == 's' || c == 't' || c == 'm' || c == 'd') {
+        *end = pos + 2u;
+        return 1;
+    }
+    return 0;
+}
+
+static size_t bpe_run(const uint8_t *s, size_t len, size_t pos, int marks) {
+    while (pos < len) {
+        uint32_t cp = 0;
+        size_t n = bpe_utf8_next(s, len, pos, &cp);
+        if (!bpe_is_letter(cp) && !(marks && bpe_is_mark(cp))) break;
+        pos += n;
+    }
+    return pos;
+}
+
+static size_t bpe_numbers(const uint8_t *s, size_t len, size_t pos, uint32_t maxCount) {
+    uint32_t count = 0;
+    while (pos < len && count < maxCount) {
+        uint32_t cp = 0;
+        size_t n = bpe_utf8_next(s, len, pos, &cp);
+        if (!bpe_is_number(cp)) break;
+        pos += n;
+        count++;
+    }
+    return pos;
+}
+
+static size_t bpe_punct(const uint8_t *s, size_t len, size_t pos, int marks) {
+    size_t p = (pos < len && s[pos] == ' ') ? pos + 1u : pos;
+    size_t start = p;
+    while (p < len) {
+        uint32_t cp = 0;
+        size_t n = bpe_utf8_next(s, len, p, &cp);
+        if (bpe_is_space(cp) || bpe_is_letter(cp) || bpe_is_number(cp) ||
+            (marks && bpe_is_mark(cp))) {
+            break;
+        }
+        p += n;
+    }
+    if (p == start) return pos;
+    while (p < len && (s[p] == '\r' || s[p] == '\n')) p++;
+    return p;
+}
+
+static size_t bpe_whitespace_run(const uint8_t *s, size_t len, size_t pos, size_t *lastStart) {
+    size_t p = pos;
+    size_t last = pos;
+    while (p < len) {
+        uint32_t cp = 0;
+        size_t n = bpe_utf8_next(s, len, p, &cp);
+        if (!bpe_is_space(cp)) break;
+        last = p;
+        p += n;
+    }
+    *lastStart = last;
+    return p;
+}
+
+/* Match the first scanning alternative at pos; returns new byte offset. */
+static size_t bpe_scan_one(const uint8_t *s, size_t len, size_t pos, int llama3) {
+    size_t end = pos;
+    if (bpe_contraction(s, len, pos, llama3, &end)) return end;
+    uint32_t cp = 0;
+    size_t n = bpe_utf8_next(s, len, pos, &cp);
+    if (bpe_is_letter(cp) || (!llama3 && bpe_is_mark(cp))) {
+        return bpe_run(s, len, pos, !llama3);
+    }
+    if (!llama3 && bpe_is_number(cp)) return pos + n;
+    if (llama3 && bpe_is_number(cp)) return bpe_numbers(s, len, pos, 3u);
+    if (!bpe_is_newline(cp) && !bpe_is_letter(cp) && !bpe_is_number(cp) &&
+        pos + n < len) {
+        uint32_t nextCp = 0;
+        size_t nextLen = bpe_utf8_next(s, len, pos + n, &nextCp);
+        if (bpe_is_letter(nextCp) || (!llama3 && bpe_is_mark(nextCp))) {
+            return bpe_run(s, len, pos + n, !llama3);
+        }
+        (void)nextLen;
+    }
+    end = bpe_punct(s, len, pos, !llama3);
+    if (end > pos) return end;
+    size_t lastWs = pos;
+    size_t ws = bpe_whitespace_run(s, len, pos, &lastWs);
+    if (ws > pos) {
+        size_t lastNl = pos;
+        for (size_t i = pos; i < ws; i++) {
+            if (s[i] == '\r' || s[i] == '\n') lastNl = i + 1u;
+        }
+        if (lastNl > pos) return lastNl;
+        if (ws == len) return ws;
+        return (lastWs > pos) ? lastWs : ws;
+    }
+    return pos + n;
+}
+
+static uint32_t bpe_scan_span(
+    const BpeEncoder *enc,
+    const uint8_t *bytes,
+    size_t len,
+    int llama3,
+    uint32_t *outIds,
+    uint32_t outCap
+) {
+    uint32_t total = 0u;
+    size_t pos = 0u;
+    while (pos < len && total < outCap) {
+        size_t end = bpe_scan_one(bytes, len, pos, llama3);
+        if (end <= pos) end = pos + 1u;
+        total += bpe_merge_piece(enc, bytes + pos, end - pos, outIds + total, outCap - total);
+        pos = end;
+    }
+    return total;
+}
+
+static uint32_t bpe_encode_regex_span(
+    const BpeEncoder *enc,
+    NSString *norm,
+    uint32_t *outIds,
+    uint32_t outCap
+) {
+    NSRegularExpression *re = bpe_pre_regex();
+    if (enc->pretokenizerId == BPE_PRETOK_CUSTOM && enc->pretokenizerPatternLen > 0u) {
+        NSString *pat = [[NSString alloc] initWithBytes:enc->pretokenizerPattern
+                                                 length:enc->pretokenizerPatternLen
+                                               encoding:NSUTF8StringEncoding];
+        NSError *err = nil;
+        if (pat) re = [NSRegularExpression regularExpressionWithPattern:pat options:0 error:&err];
+    }
+    if (!re) return 0u;
+    NSArray<NSTextCheckingResult *> *matches =
+        [re matchesInString:norm options:0 range:NSMakeRange(0, norm.length)];
+    uint32_t total = 0u;
+    for (NSTextCheckingResult *m in matches) {
+        if (total >= outCap) break;
+        NSString *sub = [norm substringWithRange:m.range];
+        NSData *utf8Data = [sub dataUsingEncoding:NSUTF8StringEncoding];
+        if (!utf8Data || utf8Data.length == 0) continue;
+        total += bpe_merge_piece(
+            enc,
+            (const uint8_t *)utf8Data.bytes,
+            (size_t)utf8Data.length,
+            outIds + total,
+            outCap - total
+        );
+    }
+    return total;
+}
+
 static uint32_t bpe_encode_normal_span(
     const BpeEncoder *enc,
     const char *span,
@@ -188,25 +424,28 @@ static uint32_t bpe_encode_normal_span(
         if (!ns) {
             return bpe_merge_piece(enc, (const uint8_t *)span, spanLen, outIds, outCap);
         }
-        NSString *norm = [ns precomposedStringWithCanonicalMapping];
-        NSRegularExpression *re = bpe_pre_regex();
-        NSArray<NSTextCheckingResult *> *matches =
-            [re matchesInString:norm options:0 range:NSMakeRange(0, norm.length)];
-        uint32_t total = 0u;
-        for (NSTextCheckingResult *m in matches) {
-            if (total >= outCap) break;
-            NSString *sub = [norm substringWithRange:m.range];
-            NSData *utf8Data = [sub dataUsingEncoding:NSUTF8StringEncoding];
-            if (!utf8Data || utf8Data.length == 0) continue;
-            total += bpe_merge_piece(
-                enc,
-                (const uint8_t *)utf8Data.bytes,
-                (size_t)utf8Data.length,
-                outIds + total,
-                outCap - total
-            );
+        NSString *norm = ns;
+        if (enc->normalizerId == BPE_NORM_NFC) {
+            norm = [ns precomposedStringWithCanonicalMapping];
+        } else if (enc->normalizerId == BPE_NORM_NFKC) {
+            norm = [ns precomposedStringWithCompatibilityMapping];
         }
-        return total;
+        NSData *utf8Data = [norm dataUsingEncoding:NSUTF8StringEncoding];
+        if (!utf8Data) {
+            return bpe_merge_piece(enc, (const uint8_t *)span, spanLen, outIds, outCap);
+        }
+        const uint8_t *bytes = (const uint8_t *)utf8Data.bytes;
+        size_t len = (size_t)utf8Data.length;
+        if (enc->pretokenizerId == BPE_PRETOK_QWEN2) {
+            return bpe_scan_span(enc, bytes, len, 0, outIds, outCap);
+        }
+        if (enc->pretokenizerId == BPE_PRETOK_LLAMA3) {
+            return bpe_scan_span(enc, bytes, len, 1, outIds, outCap);
+        }
+        if (enc->pretokenizerId == BPE_PRETOK_NONE) {
+            return bpe_merge_piece(enc, bytes, len, outIds, outCap);
+        }
+        return bpe_encode_regex_span(enc, norm, outIds, outCap);
     }
 }
 

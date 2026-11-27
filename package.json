@@ -9,7 +9,12 @@
     "lint": "biome check . && bun run src/cli/line-rules.check.ts",
     "lint:fix": "biome check --write .",
     "typecheck": "tsc --noEmit",
-    "test": "bun test test/"
+    "test": "bun test test/",
+    "smoke": "bun run scripts/smoke/run.ts",
+    "smoke:chat": "bun run scripts/smoke/chat.ts",
+    "quality:gates": "bun run scripts/quality/run-gates.ts",
+    "quality:quant": "bun run scripts/quality/quant-gates.ts",
+    "bench:f8": "bun run scripts/bench/f8-regression.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12",

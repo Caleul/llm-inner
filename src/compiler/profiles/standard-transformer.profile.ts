@@ -1,8 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import { LLAMA3_PRE_TOKENIZER } from '../../shared/tokenizer-patterns';
 import { InspectedCheckpoint } from '../frontend/checkpoint-config.dto';
 import { ModelProfileContract } from '../ir/model-profile.contract';
 import { ChatTemplateKind, ModelSpec, ModelSpecSchema } from '../ir/model-spec.dto';
+import { TensorIndex } from '../ir/tensor-index.dto';
+import { WeightPlan } from '../ir/weight-plan.dto';
+import { llamaWeightPlan } from '../weights/weight-plan.llama';
+import { toProfileSlug } from './profile-slug';
+import { standardTokenizerFor } from './standard-transformer.tokenizer';
 
 @Injectable()
 export class StandardTransformerProfile extends ModelProfileContract {
@@ -19,14 +23,6 @@ export class StandardTransformerProfile extends ModelProfileContract {
     'gemma3_text',
   ]);
 
-  private static toSlug(name: string): string {
-    return name
-      .toLowerCase()
-      .replace(/-original$/, '')
-      .replace(/[^a-z0-9._-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  }
-
   private static detectTemplate(modelType: string): ChatTemplateKind {
     if (modelType === 'llama') {
       return 'llama3';
@@ -41,6 +37,9 @@ export class StandardTransformerProfile extends ModelProfileContract {
     const modelType = checkpoint.textConfig.model_type ?? checkpoint.rootModelType;
     return StandardTransformerProfile.SUPPORTED_TYPES.has(modelType);
   }
+  buildWeightPlan(spec: ModelSpec, index?: TensorIndex | null): WeightPlan {
+    return llamaWeightPlan(spec, index ? new Set(index.tensors.map((t) => t.name)) : null);
+  }
 
   buildSpec(checkpoint: InspectedCheckpoint, slugOverride?: string): ModelSpec {
     const cfg = checkpoint.textConfig;
@@ -50,7 +49,7 @@ export class StandardTransformerProfile extends ModelProfileContract {
       cfg.rope_parameters?.partial_rotary_factor ?? cfg.partial_rotary_factor ?? 1.0;
     const ropeDim = Math.round(headDim * partialFactor);
     const ropeTheta = cfg.rope_parameters?.rope_theta ?? cfg.rope_theta ?? 500_000;
-    const slug = slugOverride ?? StandardTransformerProfile.toSlug(checkpoint.directoryName);
+    const slug = slugOverride ?? toProfileSlug(checkpoint.directoryName);
 
     return ModelSpecSchema.parse({
       modelName: slug,
@@ -70,23 +69,22 @@ export class StandardTransformerProfile extends ModelProfileContract {
         numKvHeads: cfg.num_key_value_heads ?? cfg.num_attention_heads,
         headDim,
         outputGate: cfg.attn_output_gate,
+        qkNorm:
+          modelType === 'qwen3' || modelType.startsWith('gemma2') || modelType === 'gemma3_text',
         ropeDim,
         ropeTheta,
       },
       deltaNet: null,
       mtp: { numLayers: 0, dedicatedEmbeddings: false },
       quantization: {
-        weightFormat: 'superblock512_q4',
+        weightFormat: 'sb512_q4',
         lmHeadFormat: 'exact_i8',
         superblockWeights: 512,
         superblockBytes: 272,
         mipsFineClusters: 2048,
       },
       chatTemplate: StandardTransformerProfile.detectTemplate(modelType),
-      tokenizer: {
-        kind: 'hf-bpe',
-        ...(modelType === 'llama' ? { preTokenizerPattern: LLAMA3_PRE_TOKENIZER } : {}),
-      },
+      tokenizer: standardTokenizerFor(modelType),
       eosTokenIds: checkpoint.eosTokenIds,
     });
   }

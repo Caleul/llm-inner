@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-27T10:19:07.172Z",
+  "method": "clang++ -x cuda --cuda-host-only -nocudainc -nocudalib (stubs)",
+  "variants": [
+    {
+      "variant": "base",
+      "syntax": {
+        "ok": true,
+        "output": ""
+      },
+      "contract": {
+        "prefill": true,
+        "forwardTree": true,
+        "linearOnly": true,
+        "mtpNotSupported": true,
+        "treeNotSupported": true,
+        "tokenizerNotSupported": true,
+        "prefixNotSupported": true,
+        "serveNotSupported": true,
+        "flags": true
+      }
+    },
+    {
+      "variant": "collapse",
+      "syntax": {
+        "ok": true,
+        "output": ""
+      },
+      "contract": {
+        "prefill": true,
+        "forwardTree": true,
+        "linearOnly": true,
+        "mtpNotSupported": true,
+        "treeNotSupported": true,
+        "tokenizerNotSupported": true,
+        "prefixNotSupported": true,
+        "serveNotSupported": true,
+        "flags": true
+      }
+    },
+    {
+      "variant": "megablock",
+      "syntax": {
+        "ok": true,
+        "output": ""
+      },
+      "contract": {
+        "prefill": true,
+        "forwardTree": true,
+        "linearOnly": true,
+        "mtpNotSupported": true,
+        "treeNotSupported": true,
+        "tokenizerNotSupported": true,
+        "prefixNotSupported": true,
+        "serveNotSupported": true,
+        "flags": true
+      }
+    },
+    {
+      "variant": "wide-b16",
+      "syntax": {
+        "ok": true,
+        "output": ""
+      },
+      "contract": {
+        "prefill": true,
+        "forwardTree": true,
+        "linearOnly": true,
+        "mtpNotSupported": true,
+        "treeNotSupported": true,
+        "tokenizerNotSupported": true,
+        "prefixNotSupported": true,
+        "serveNotSupported": true,
+        "flags": true
+      }
+    }
+  ]
+}

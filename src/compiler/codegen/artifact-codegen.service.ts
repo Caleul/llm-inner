@@ -1,15 +1,17 @@
-import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { Injectable } from '@nestjs/common';
 import { BackendRegistry } from '../backends/backend.registry';
 import { InspectedCheckpoint } from '../frontend/checkpoint-config.dto';
-import { ArtifactManifest } from '../ir/artifact-manifest.dto';
+import { ArtifactLayout, ArtifactManifest } from '../ir/artifact-manifest.dto';
 import { BackendDescriptor } from '../ir/backend.dto';
 import { ModelSpec } from '../ir/model-spec.dto';
-import { TokenizerSpec } from '../ir/tokenizer-spec.dto';
 import { PassPipelineService } from '../passes/pass-pipeline.service';
-import { ArtifactAmalgamator } from './artifact-amalgamator';
+import { buildQuantPlan, validateQuantPlan } from '../weights/quant/quant-plan';
+import { writeAssets } from './artifact-assets';
+import { removeObsoleteArtifactFiles } from './artifact-cleanup';
 import { ArtifactManifestFactory } from './artifact-manifest.factory';
+import { emitEngineSources } from './artifact-source-writer';
 
 export interface EmitArtifactInput {
   readonly checkpoint: InspectedCheckpoint;
@@ -18,6 +20,12 @@ export interface EmitArtifactInput {
   readonly spec: ModelSpec;
   readonly artifactDir: string;
   readonly backend?: BackendDescriptor;
+  /** F1-T07: single = engine.m/engine.cu, split = engine.h + engine.c + backend TU. */
+  readonly layout?: ArtifactLayout;
+  /** F1-T02: ship bin/libllm_draft.dylib and declare it in the manifest. */
+  readonly draftLibrary?: boolean;
+  /** F7-T02: keep tokenizer/tokenizer.json as an explicit loader fallback. */
+  readonly keepTokenizerJson?: boolean;
 }
 
 @Injectable()
@@ -29,48 +37,32 @@ export class ArtifactCodegenService {
     private readonly passes: PassPipelineService,
   ) {}
 
-  private writeAssets(rootDir: string, input: EmitArtifactInput) {
-    const tokenizerPath = join(rootDir, 'tokenizer', 'tokenizer.json');
-    const tokenizerSpecPath = join(rootDir, 'tokenizer', 'spec.json');
-    mkdirSync(join(rootDir, 'tokenizer'), { recursive: true });
-    if (!existsSync(input.checkpoint.tokenizerPath)) {
-      throw new Error(`Missing tokenizer.json: ${input.checkpoint.tokenizerPath}`);
-    }
-    copyFileSync(input.checkpoint.tokenizerPath, tokenizerPath);
-    const tokenizerSpec: TokenizerSpec = input.spec.tokenizer;
-    writeFileSync(tokenizerSpecPath, `${JSON.stringify(tokenizerSpec, null, 2)}\n`);
-    const chatTemplatePath = join(rootDir, 'chat', 'template.json');
-    mkdirSync(join(rootDir, 'chat'), { recursive: true });
-    const chat = { format: input.spec.chatTemplate, toolProtocol: input.spec.toolProtocol };
-    writeFileSync(chatTemplatePath, `${JSON.stringify(chat, null, 2)}\n`);
-    const chatSrc = join(input.checkpoint.checkpointDir, 'chat_template.jinja');
-    const chatSourcePath = existsSync(chatSrc) ? join(rootDir, 'chat', 'template.jinja') : null;
-    if (chatSourcePath) {
-      copyFileSync(chatSrc, chatSourcePath);
-    }
-    return { tokenizerPath, tokenizerSpecPath, chatTemplatePath, chatSourcePath };
-  }
-
   emit(input: EmitArtifactInput): ArtifactManifest {
     const backend = input.backend ?? this.backends.resolve().descriptor;
+    const layout = input.layout ?? 'split';
+    const draftEnabled = (input.draftLibrary ?? false) && backend.id === 'metal';
+    if (input.draftLibrary && backend.id !== 'metal') {
+      throw new Error(`--draft-lib is only supported by the metal backend (got ${backend.id})`);
+    }
+    validateQuantPlan(buildQuantPlan(input.spec), backend.id);
     const plan = this.passes.run(input.spec, backend);
     const rootDir = resolve(input.artifactDir);
     const srcDir = join(rootDir, 'src');
     const binDir = join(rootDir, 'bin');
     const weightsBundle = join(rootDir, 'model.weights');
-    const engineSource = join(srcDir, backend.id === 'cuda' ? 'engine.cu' : 'engine.m');
-    const repackSource = join(srcDir, 'repack.c');
     rmSync(srcDir, { recursive: true, force: true });
     mkdirSync(srcDir, { recursive: true });
     mkdirSync(binDir, { recursive: true });
-    const tpl = ArtifactCodegenService.TEMPLATES_DIR;
-    const engineBody = ArtifactAmalgamator.buildEngineSource(tpl, input.spec, backend.id, plan);
-    writeFileSync(engineSource, engineBody);
-    writeFileSync(repackSource, ArtifactAmalgamator.buildRepackSource(tpl, input.spec, plan));
-    writeFileSync(join(rootDir, 'plan.json'), `${JSON.stringify(plan, null, 2)}\n`);
-    if (backend.id === 'metal') {
-      copyFileSync(join(tpl, 'tests', 'engine_tests.m'), join(srcDir, 'engine_tests.m'));
-    }
+    removeObsoleteArtifactFiles(rootDir, binDir, draftEnabled);
+    const sources = emitEngineSources(
+      ArtifactCodegenService.TEMPLATES_DIR,
+      srcDir,
+      input,
+      backend,
+      plan,
+      layout,
+    );
+    const draftLibrary = draftEnabled ? join(binDir, 'libllm_draft.dylib') : null;
     const manifest = ArtifactManifestFactory.create({
       rootDir,
       profileId: input.profileId,
@@ -79,11 +71,11 @@ export class ArtifactCodegenService {
       binDir,
       weightsDir: join(rootDir, 'weights'),
       weightsBundle: existsSync(weightsBundle) ? weightsBundle : null,
-      ...this.writeAssets(rootDir, input),
-      engineSource,
-      repackSource,
+      tokenizer: writeAssets(rootDir, input.checkpoint, input.keepTokenizerJson ?? false),
+      layout,
+      ...sources,
       engineBinary: join(binDir, 'engine'),
-      repackBinary: join(binDir, 'repack'),
+      draftLibrary,
       spec: input.spec,
       backend,
       certified: input.certified,

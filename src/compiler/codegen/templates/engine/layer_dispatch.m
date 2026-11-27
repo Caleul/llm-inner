@@ -175,12 +175,59 @@ void encode_attn_flash(
         [enc setBuffer:ctx->bufKCache[ai] offset:0 atIndex:3];
         [enc setBuffer:ctx->bufVCache[ai] offset:0 atIndex:4];
         [enc setBuffer:ctx->bMixXT offset:0 atIndex:5];
+        [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:7];
+#if MODEL_KV_INT8
+        [enc setBuffer:ctx->bufKScale[ai] offset:0 atIndex:8];
+        [enc setBuffer:ctx->bufVScale[ai] offset:0 atIndex:9];
+#endif
         [enc setBytes:ap length:sizeof(*ap) atIndex:6];
         [enc dispatchThreadgroups:MTLSizeMake(ATTN_QH, (ap->B + 15u) / 16u, 1)
             threadsPerThreadgroup:MTLSizeMake(128, 1, 1)];
         return;
     }
     int useAot = (ctx->cfg.useAotZeroUlp && ctx->bufAotQNorm[ai] != nil) ? 1 : 0;
+    if (ap->linearCausal == 0u && ctx->cfg.flashGqa2 && (ATTN_GRP % 2u) == 0u && (ATTN_QH % 2u) == 0u) {
+        /* F5-T03: two query heads per TG sharing one KV head, plus optional split-K. */
+        AttnSplitP sp;
+        uint32_t split = (ctx->cfg.flashSplit >= 1) ? (uint32_t)ctx->cfg.flashSplit : 1u;
+        if (split > 8u) split = 8u;
+        memset(&sp, 0, sizeof(sp));
+        sp.basePos = ap->basePos; sp.maxCtx = ap->maxCtx; sp.B = ap->B; sp.stride = ap->stride;
+        sp.useM4 = ap->useM4; sp.splitPos = ap->splitPos; sp.linearCausal = ap->linearCausal; sp.pad0 = ap->pad0;
+        for (uint32_t i = 0; i < ap->B && i < MAX_B; i++) {
+            sp.depth[i] = ap->depth[i];
+            sp.ancMask[i] = ap->ancMask[i];
+        }
+        sp.split = split;
+        sp.flags = (uint32_t)useAot;
+        [enc setComputePipelineState:P->pFlashGqa2S];
+        [enc setBuffer:ctx->bQkv offset:0 atIndex:0];
+        if (useAot) {
+            [enc setBuffer:ctx->bufAotQNorm[ai] offset:0 atIndex:1];
+        } else {
+            [enc setBuffer:L->buf offset:L->qNormOff atIndex:1];
+        }
+        [enc setBuffer:ctx->bufInvFreq offset:0 atIndex:2];
+        [enc setBuffer:ctx->bufKCache[ai] offset:0 atIndex:3];
+        [enc setBuffer:ctx->bufVCache[ai] offset:0 atIndex:4];
+        [enc setBuffer:ctx->bFlashPart offset:0 atIndex:5];
+        [enc setBytes:&sp length:sizeof(sp) atIndex:6];
+        [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:7];
+#if MODEL_KV_INT8
+        [enc setBuffer:ctx->bufKScale[ai] offset:0 atIndex:8];
+        [enc setBuffer:ctx->bufVScale[ai] offset:0 atIndex:9];
+#endif
+        [enc dispatchThreadgroups:MTLSizeMake(ATTN_QH / 2u, ap->B, (NSUInteger)split)
+            threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        [enc setComputePipelineState:P->pFlashMerge2];
+        [enc setBuffer:ctx->bQkv offset:0 atIndex:0];
+        [enc setBuffer:ctx->bFlashPart offset:0 atIndex:1];
+        [enc setBuffer:ctx->bMixXT offset:0 atIndex:2];
+        [enc setBytes:&sp length:sizeof(sp) atIndex:3];
+        [enc dispatchThreadgroups:MTLSizeMake(ATTN_QH / 2u, ap->B, 1)
+            threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        return;
+    }
     [enc setComputePipelineState:(useAot ? P->pFlashAot : P->pFlash)];
     [enc setBuffer:ctx->bQkv offset:0 atIndex:0];
     if (useAot) {
@@ -192,6 +239,11 @@ void encode_attn_flash(
     [enc setBuffer:ctx->bufKCache[ai] offset:0 atIndex:3];
     [enc setBuffer:ctx->bufVCache[ai] offset:0 atIndex:4];
     [enc setBuffer:ctx->bMixXT offset:0 atIndex:5];
+    [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:7];
+#if MODEL_KV_INT8
+    [enc setBuffer:ctx->bufKScale[ai] offset:0 atIndex:8];
+    [enc setBuffer:ctx->bufVScale[ai] offset:0 atIndex:9];
+#endif
     [enc setBytes:ap length:sizeof(*ap) atIndex:6];
     [enc dispatchThreadgroups:MTLSizeMake(ATTN_QH, ap->B, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 }
@@ -254,6 +306,7 @@ void encode_main_tree_layers_target(
     ap.stride = st;
     ap.useM4 = uM4;
     ap.linearCausal = isLinearPrefill ? 1u : 0u;
+    ap.pad0 = (ctx->cfg.useRopeTable && isLinearPrefill && B >= 16u) ? 1u : 0u;
     if (!isLinearPrefill) {
         for (uint32_t b = 0; b < B; b++) {
             ap.depth[b] = depth[b];
@@ -261,7 +314,17 @@ void encode_main_tree_layers_target(
         }
     }
 
-    if (ctx->embedI8) {
+    if (ctx->embedQpack) {
+        struct { uint32_t bits, rowBytes, levels, B; } qe = {
+            ctx->embedBits, ctx->embedRowBytes, ctx->embedLevels, B
+        };
+        [enc setComputePipelineState:P->pEmbGathQpack];
+        [enc setBuffer:ctx->bufEmbed offset:ctx->embedDataOff atIndex:0];
+        [enc setBuffer:ctx->bufEmbed offset:ctx->embedCbOff atIndex:1];
+        [enc setBuffer:tokBuf offset:tokOff atIndex:2];
+        [enc setBuffer:ctx->bH offset:0 atIndex:3];
+        [enc setBytes:&qe length:sizeof(qe) atIndex:4];
+    } else if (ctx->embedI8) {
         [enc setComputePipelineState:P->pEmbGathI8];
         [enc setBuffer:ctx->bufEmbed offset:ctx->embedDataOff atIndex:0];
         [enc setBuffer:ctx->bufEmbed offset:ctx->embedScaleOff atIndex:1];
@@ -353,6 +416,11 @@ void encode_main_tree_layers_target(
             [enc setBuffer:ctx->bufInvFreq offset:0 atIndex:3];
             [enc setBuffer:ctx->bufKCache[ai] offset:0 atIndex:4];
             [enc setBuffer:ctx->bufVCache[ai] offset:0 atIndex:5];
+            [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:7];
+#if MODEL_KV_INT8
+            [enc setBuffer:ctx->bufKScale[ai] offset:0 atIndex:8];
+            [enc setBuffer:ctx->bufVScale[ai] offset:0 atIndex:9];
+#endif
             [enc setBytes:&ap length:sizeof(ap) atIndex:6];
             [enc dispatchThreadgroups:MTLSizeMake(ATTN_KVH, B, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 
@@ -509,19 +577,35 @@ void run_main_tree(
                          pendingCommit, 0xFFFFFFFFu);
 }
 
-/* Pipelined multi-chunk prefill: encodes up to 4 chunks + GPU-to-GPU bH->bWarmH blits per CB! */
+/* Pipelined multi-chunk prefill: encodes up to 4 chunks per command buffer and warms the
+ * MTP KV chunk by chunk straight from bH (no prompt-sized hidden staging). */
 void run_prefill_segment(
     EngineContext *ctx,
+    const uint32_t *tokens,
     uint32_t startPos,
     uint32_t endPos,
     uint32_t matchLen,
+    const float *prevLastH,
     int *ioActiveSlot,
     int *ioActiveMSlot,
     int doLmHeadAtEnd,
     int useExactLm,
+    uint32_t *outLastB,
     uint32_t *outTok
 ) {
     uint32_t pos = startPos;
+    (void)matchLen;
+    uint32_t chunkCap = ctx->cfg.prefillB;
+    if (chunkCap == 0u) chunkCap = MAX_PREFILL_B;
+    if (ctx->cfg.prefillBAuto && (endPos - startPos) >= 384u && ctx->prefillCap >= 512u) {
+        chunkCap = 512u;
+    }
+    if (chunkCap > ctx->prefillCap) chunkCap = ctx->prefillCap;
+    int warmMtp = 0;
+#if HAS_MTP
+    warmMtp = (ctx->mtp.buf && ctx->cfg.mode > 0 && ctx->cfg.mode != MODE_DRAFT) ? 1 : 0;
+#endif
+    uint32_t lastB = 0u;
     while (pos < endPos) {
         @autoreleasepool {
             id<MTLCommandBuffer> cb = [ctx->queue commandBuffer];
@@ -529,29 +613,38 @@ void run_prefill_segment(
             int maxChunks = ctx->dumpPairFile ? 1 : 4;
             for (int c = 0; c < maxChunks && pos < endPos && cbToks < 512u; c++) {
                 uint32_t B = endPos - pos;
-                if (B > ctx->cfg.prefillB) B = ctx->cfg.prefillB;
+                if (B > chunkCap) B = chunkCap;
                 uint32_t nextSlot = (*ioActiveSlot == 0) ? 1u : 0u;
                 int isLast = (doLmHeadAtEnd && (pos + B == endPos)) ? 1 : 0;
-                size_t tokOff = (size_t)(pos - matchLen) * sizeof(uint32_t);
-                uint32_t hIdx = (matchLen > 0u) ? (pos - matchLen + 1u) : pos;
+                uint32_t tail = (pos + B < endPos) ? 1u : 0u;
+                size_t tokOff = (size_t)c * (size_t)(ctx->prefillCap + 1u) * sizeof(uint32_t);
+                memcpy((uint8_t *)[ctx->bPrefToks contents] + tokOff, tokens + pos,
+                       (size_t)(B + tail) * sizeof(uint32_t));
 
                 id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
-                encode_main_tree_layers(ctx, enc, ctx->bWarmTok, tokOff, B, pos,
+                encode_main_tree_layers(ctx, enc, ctx->bPrefToks, tokOff, B, pos,
                                         *ioActiveSlot, *ioActiveMSlot, &nextSlot,
                                         NULL, NULL, NULL, isLast, useExactLm);
+#if HAS_MTP
+                if (warmMtp) {
+                    if (pos == startPos && pos > 0u && prevLastH) {
+                        memcpy([ctx->bMtpH contents], prevLastH, HIDDEN * sizeof(float));
+                        encode_warmup_mtp_slice(ctx, enc, pos - 1u, 1u, ctx->bMtpH, 0u,
+                                                ctx->bPrefToks, tokOff);
+                    }
+                    uint32_t warmCount = B - 1u + tail;
+                    if (warmCount > 0u) {
+                        encode_warmup_mtp_slice(ctx, enc, pos, warmCount, ctx->bH, 0u,
+                                                ctx->bPrefToks, tokOff + sizeof(uint32_t));
+                    }
+                }
+#endif
                 [enc endEncoding];
                 cbToks += B;
 
-                id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
-                [blit copyFromBuffer:ctx->bH
-                        sourceOffset:0
-                            toBuffer:ctx->bWarmH
-                   destinationOffset:(size_t)hIdx * HIDDEN * 4
-                                size:(size_t)B * HIDDEN * 4];
-                [blit endEncoding];
-
                 *ioActiveSlot = (int)nextSlot;
                 *ioActiveMSlot = 1 - *ioActiveMSlot;
+                lastB = B;
                 pos += B;
             }
             [cb commit];
@@ -569,6 +662,7 @@ void run_prefill_segment(
             }
         }
     }
+    if (outLastB) *outLastB = lastB;
     if (doLmHeadAtEnd && outTok) {
         *outTok = ((const uint32_t *)[ctx->bBestTok contents])[0];
     }

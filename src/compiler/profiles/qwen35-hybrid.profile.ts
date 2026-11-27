@@ -2,19 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { InspectedCheckpoint } from '../frontend/checkpoint-config.dto';
 import { ModelProfileContract } from '../ir/model-profile.contract';
 import { LayerType, ModelSpec, ModelSpecSchema } from '../ir/model-spec.dto';
+import { TensorIndex } from '../ir/tensor-index.dto';
+import { WeightPlan } from '../ir/weight-plan.dto';
+import { qwenWeightPlan } from '../weights/weight-plan.qwen';
+import { toProfileSlug } from './profile-slug';
 import { QWEN35_TOKENIZER, QWEN35_TOOL_PROTOCOL, QWEN35_TUNING } from './qwen35-hybrid.constants';
-
 @Injectable()
 export class Qwen35HybridProfile extends ModelProfileContract {
   readonly id = 'qwen3_5_hybrid';
   readonly certified = true;
-  private static toSlug(name: string): string {
-    return name
-      .toLowerCase()
-      .replace(/-original$/, '')
-      .replace(/[^a-z0-9._-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  }
   private static mapLayerTypes(
     rawTypes: readonly string[] | undefined,
     count: number,
@@ -35,7 +31,9 @@ export class Qwen35HybridProfile extends ModelProfileContract {
     }
     return checkpoint.architectures.some((arch) => arch.startsWith('Qwen3_5'));
   }
-
+  buildWeightPlan(spec: ModelSpec, index?: TensorIndex | null): WeightPlan {
+    return qwenWeightPlan(spec, index ? new Set(index.tensors.map((t) => t.name)) : null);
+  }
   buildSpec(checkpoint: InspectedCheckpoint, slugOverride?: string): ModelSpec {
     const cfg = checkpoint.textConfig;
     const headDim = cfg.head_dim ?? Math.floor(cfg.hidden_size / cfg.num_attention_heads);
@@ -43,7 +41,7 @@ export class Qwen35HybridProfile extends ModelProfileContract {
       cfg.rope_parameters?.partial_rotary_factor ?? cfg.partial_rotary_factor ?? 0.25;
     const ropeDim = Math.round(headDim * partialFactor);
     const ropeTheta = cfg.rope_parameters?.rope_theta ?? cfg.rope_theta ?? 10_000_000;
-    const slug = slugOverride ?? Qwen35HybridProfile.toSlug(checkpoint.directoryName);
+    const slug = slugOverride ?? toProfileSlug(checkpoint.directoryName);
     const layerTypes = Qwen35HybridProfile.mapLayerTypes(cfg.layer_types, cfg.num_hidden_layers);
 
     return ModelSpecSchema.parse({
@@ -64,6 +62,7 @@ export class Qwen35HybridProfile extends ModelProfileContract {
         numKvHeads: cfg.num_key_value_heads ?? cfg.num_attention_heads,
         headDim,
         outputGate: cfg.attn_output_gate,
+        qkNorm: true,
         ropeDim,
         ropeTheta,
       },
@@ -78,7 +77,7 @@ export class Qwen35HybridProfile extends ModelProfileContract {
         dedicatedEmbeddings: cfg.mtp_use_dedicated_embeddings ?? false,
       },
       quantization: {
-        weightFormat: 'superblock512_q4',
+        weightFormat: 'sb512_q4',
         lmHeadFormat: 'exact_i8',
         embedFormat: 'b8',
         superblockWeights: 512,

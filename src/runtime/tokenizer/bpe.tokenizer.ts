@@ -2,6 +2,7 @@ import { QWEN2_PRE_TOKENIZER } from '../../shared/tokenizer-patterns';
 import { AddedTokens } from './added-tokens';
 import { BpeByteMap } from './bpe-byte-map';
 import { BpeMerger } from './bpe-merger';
+import { encodePlain } from './bpe-plain-encoder';
 import { PromptPart } from './prompt-parts';
 import { BpeTokenizerOptions, HfTokenizerJson } from './tokenizer.types';
 
@@ -10,7 +11,8 @@ export class BpeTokenizer {
   private readonly vocab: Map<string, number>;
   private readonly idToBytes: Map<number, Uint8Array>;
   private readonly merger: BpeMerger;
-  private readonly preTokenizer: RegExp;
+  private readonly preTokenizer: RegExp | null;
+  private readonly normalizer: 'none' | 'NFC' | 'NFKC';
   private readonly added: AddedTokens;
   private readonly utf8Encoder = new TextEncoder();
 
@@ -18,9 +20,13 @@ export class BpeTokenizer {
     this.vocab = new Map(Object.entries(doc.model.vocab));
     this.idToBytes = new Map();
     this.merger = new BpeMerger(doc.model.merges);
-    this.preTokenizer = options.preTokenizerPattern
-      ? new RegExp(options.preTokenizerPattern, 'gu')
-      : BpeTokenizer.DEFAULT_PRE_TOKENIZER;
+    this.preTokenizer =
+      options.preTokenizerId === 'none'
+        ? null
+        : options.preTokenizerPattern
+          ? new RegExp(options.preTokenizerPattern, 'gu')
+          : BpeTokenizer.DEFAULT_PRE_TOKENIZER;
+    this.normalizer = options.normalizer ?? 'NFC';
     for (const [piece, id] of this.vocab.entries()) {
       this.idToBytes.set(id, BpeByteMap.pieceToBytes(piece));
     }
@@ -60,21 +66,14 @@ export class BpeTokenizer {
   }
 
   private encodePlain(text: string, ids: number[]): void {
-    if (!text) {
-      return;
-    }
-    for (const match of text.normalize('NFC').matchAll(this.preTokenizer)) {
-      let encoded = '';
-      for (const byte of this.utf8Encoder.encode(match[0])) {
-        encoded += BpeByteMap.BYTE_TO_CHAR[byte] ?? '';
-      }
-      for (const piece of this.merger.split(encoded)) {
-        const id = this.vocab.get(piece);
-        if (id !== undefined) {
-          ids.push(id);
-        }
-      }
-    }
+    encodePlain({
+      text,
+      preTokenizer: this.preTokenizer,
+      normalizer: this.normalizer,
+      merger: this.merger,
+      vocab: this.vocab,
+      ids,
+    });
   }
 
   decodeTokenBytes(tokenId: number): Uint8Array {

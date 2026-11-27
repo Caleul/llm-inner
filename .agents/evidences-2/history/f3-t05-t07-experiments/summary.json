@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "phase": "F3-T05/F3-T07",
+  "model": "Qwen3.5-0.8B lm_head (tied embed_tokens), 248320x1024",
+  "calibration": "96 final-RMSNorm hidden states from the reference sequence; int8 reconstruction KL 7.3e-8 (harness validated)",
+  "weightRelativeError": {
+    "q4_group64": 0.09582,
+    "q3_naive": 0.18331,
+    "gptq_q3": 0.18834
+  },
+  "qualityVsInt8": {
+    "q4_group64": { "klMean": 0.018994, "klP95": 0.056795, "top1": 0.9375 },
+    "q3_naive": { "klMean": 0.061654, "klP95": 0.160132, "top1": 0.875 },
+    "gptq_q3": { "klMean": 0.021108, "klP95": 0.065588, "top1": 0.9375 },
+    "gptq_q3_vs_q4": { "klMean": 0.046516, "klP95": 0.118377, "top1": 0.8958 },
+    "awq_q4_alpha0.3": { "klMean": 0.015060, "klP95": 0.038908, "top1": 0.9479 },
+    "awq_q3_alpha0.5": { "klMean": 0.065533, "klP95": 0.190615, "top1": 0.8958 },
+    "q2_group64": { "klMean": 0.248007, "klP95": 0.651273, "top1": 0.71875 },
+    "hadamard_q2": { "klMean": 0.280033, "klP95": 0.745819, "top1": 0.7292 },
+    "hadamard_q4": { "klMean": 0.017934, "klP95": 0.061153, "top1": 0.8958 },
+    "pq_sub8_4bit": { "klMean": 3.442419, "klP95": 7.138553, "top1": 0.3333 },
+    "pq_sub8_2bit": { "klMean": 22.655361, "klP95": 44.369588, "top1": 0.1771 },
+    "lowrank_r32": { "klMean": 0.016256, "klP95": 0.046211, "top1": 0.9583 },
+    "lowrank_r64": { "klMean": 6.439065, "klP95": 9.738342, "top1": 0.0208 },
+    "lowrank_r128": { "klMean": 5.368704, "klP95": 8.257188, "top1": 0.0833 },
+    "lowrank_r64_q4residual": { "klMean": 0.014127, "klP95": 0.033706, "top1": 0.96875 },
+    "lowrank_r128_q4residual": { "klMean": 0.011639, "klP95": 0.033206, "top1": 0.9167 }
+  },
+  "gates": {
+    "gptq_q3": { "target": "KL<0.05, top1>=98% vs q4", "pass": false, "reason": "KL 0.0465 passes, top1 89.6% fails" },
+    "q2": { "target": "2-bit <=50% of q4, KL<0.05, top1>=98%", "pass": false, "reason": "2.25 bpw is 53% of q4; KL 0.248, top1 71.9%" },
+    "hadamard": { "target": "improve 2-bit", "pass": false, "reason": "q2 KL 0.280 vs 0.248 baseline; weight-only rotation does not help" },
+    "pq": { "target": "<=50% of q4 with acceptable KL", "pass": false, "reason": "PQ 4-bit KL 3.44; PQ 2-bit KL 22.7" },
+    "lowrank": { "target": "compression with KL<0.05/top1>=98%", "pass": false, "reason": "rank-only diverges; rank+q4 residual top1 <=96.9% and size exceeds q4" }
+  },
+  "endToEndQ3Note": "GPTQ q3 weights re-quantized by the QPack q3 packer gave KL 0.128/top1 81.25% end-to-end; the offline GPTQ result (0.021/93.75%) does not survive scale/codebook re-quantization. Gate already failed, so no expansion.",
+  "commands": [
+    "bun run scripts/weights/experiments/gptq_awq_research.py --hidden=... --final-norm=... --logits=... --lm8=... --checkpoint=checkpoints/Qwen3.5-0.8B --out=... --gptq --gptq-columns=1024 --awq --two-bit --hadamard --pq --pq2 --lowrank"
+  ]
+}

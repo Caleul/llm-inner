@@ -1,13 +1,15 @@
 #ifndef LLM_INNER_ENGINE_UTILS_H
 #define LLM_INNER_ENGINE_UTILS_H
 
-#include "engine_types.h"
+#include "engine.h"
 #include <stdio.h>
 
 double now_ms(void);
 double get_rss_gb(void);
 int parse_sb(const uint8_t *base, size_t len, size_t *off, uint32_t rows, uint32_t cols,
              const char *file, const char *what, QMatSB *out);
+int parse_sb_at(const uint8_t *base, size_t len, size_t off, uint32_t rows, uint32_t cols,
+                const char *file, const char *what, QMatSB *out);
 uint8_t *read_file_all(const char *path, size_t *outLen);
 int load_vocab(const char *path, VocabDec *out);
 int load_vocab_mem(const uint8_t *data, size_t len, VocabDec *out);

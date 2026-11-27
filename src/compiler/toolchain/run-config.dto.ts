@@ -9,6 +9,7 @@ export const ENGINE_MODES = [
   'tree6',
   'tree8',
   'mtp_auto',
+  'hybrid',
 ] as const;
 export type EngineMode = (typeof ENGINE_MODES)[number];
 

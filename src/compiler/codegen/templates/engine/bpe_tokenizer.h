@@ -13,9 +13,18 @@ typedef struct {
     uint32_t mergedId;
 } BpeMergeSlot;
 
-/* Version 2 stores per-token flags; version 1 files are read with every added token treated as control. */
-#define BPE_VERSION 2u
+/* v3 appends the tokenizer plan (pretokenizer id, normalizer id, pattern). */
+#define BPE_VERSION 3u
 #define BPE_SPECIAL_CONTROL 1u /* role/turn token: only recognized in template markup */
+
+#define BPE_PRETOK_QWEN2 0u
+#define BPE_PRETOK_LLAMA3 1u
+#define BPE_PRETOK_CUSTOM 2u
+#define BPE_PRETOK_NONE 3u
+
+#define BPE_NORM_NONE 0u
+#define BPE_NORM_NFC 1u
+#define BPE_NORM_NFKC 2u
 
 typedef struct {
     uint32_t tokenId;
@@ -24,8 +33,6 @@ typedef struct {
     uint32_t flags;
 } BpeSpecialEntry;
 
-/* A piece of prompt text. Control tokens are only recognized inside trusted (template) segments;
- * the plain text between them is pretokenized as one span across segment boundaries. */
 typedef struct {
     const char *text;
     size_t len;
@@ -38,6 +45,10 @@ typedef struct {
     uint32_t tableCap;
     uint32_t numSpecial;
     uint32_t chatTemplateKind; /* 0=chatml, 1=llama3, 2=raw */
+    uint32_t pretokenizerId;
+    uint32_t normalizerId;
+    const char *pretokenizerPattern;
+    uint32_t pretokenizerPatternLen;
     uint32_t byteTokenId[256];
     const BpeMergeSlot *slots;
     const BpeSpecialEntry *specials;

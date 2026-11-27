@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { BackendContract } from '../ir/backend.contract';
 import { BackendDescriptor } from '../ir/backend.dto';
+import { METAL_EXPERIMENTS, METAL_SUPPORTED_OPS } from './backend-matrix';
 
 @Injectable()
 export class MetalBackend extends BackendContract {
@@ -26,5 +27,8 @@ export class MetalBackend extends BackendContract {
       'exact_i8_lmhead',
       'sampling',
     ],
+    supportedOps: [...METAL_SUPPORTED_OPS],
+    supportedExperiments: [...METAL_EXPERIMENTS],
+    limits: { wideTreeMaxVerifyBatch: 4 },
   };
 }

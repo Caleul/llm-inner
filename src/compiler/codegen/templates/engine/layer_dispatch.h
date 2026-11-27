@@ -113,13 +113,16 @@ void run_main_tree_target(
 
 void run_prefill_segment(
     EngineContext *ctx,
+    const uint32_t *tokens,
     uint32_t startPos,
     uint32_t endPos,
     uint32_t matchLen,
+    const float *prevLastH,
     int *ioActiveSlot,
     int *ioActiveMSlot,
     int doLmHeadAtEnd,
     int useExactLm,
+    uint32_t *outLastB,
     uint32_t *outTok
 );
 #endif

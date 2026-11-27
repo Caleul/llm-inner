@@ -21,6 +21,17 @@ void encode_mtp_pass(
     size_t t2OffB
 );
 
+void encode_warmup_mtp_slice(
+    EngineContext *ctx,
+    id<MTLComputeCommandEncoder> enc,
+    uint32_t startPos,
+    uint32_t count,
+    id<MTLBuffer> hBuf,
+    size_t hOff,
+    id<MTLBuffer> tokBuf,
+    size_t tokOff
+);
+
 void warmup_mtp_kv_range(
     EngineContext *ctx,
     uint32_t startPos,

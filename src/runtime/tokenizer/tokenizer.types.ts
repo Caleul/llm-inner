@@ -11,6 +11,10 @@ export interface HfTokenizerJson {
   }>;
 }
 
+export type NormalizerId = 'none' | 'NFC' | 'NFKC';
+
 export interface BpeTokenizerOptions {
+  readonly preTokenizerId?: 'qwen2' | 'llama3' | 'custom' | 'none';
   readonly preTokenizerPattern?: string;
+  readonly normalizer?: NormalizerId;
 }

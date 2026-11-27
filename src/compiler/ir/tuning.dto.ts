@@ -19,6 +19,7 @@ export const TuningSpecSchema = z.object({
   prewarmEffort: z.string().min(1).optional(),
   mlock: z.boolean().optional(),
   mlockKv: z.boolean().optional(),
+  kvLiveInt8: z.boolean().optional(),
   experiments: CompilerExperimentsSpecSchema.optional(),
   options: z.record(z.string(), TuningValueSchema).default({}),
 });

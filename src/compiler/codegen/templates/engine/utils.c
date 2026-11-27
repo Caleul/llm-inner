@@ -1,8 +1,17 @@
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#define LLM_INNER_POSIX_FEATURE 1
+#endif
+
 #include "utils.h"
-#include <mach/mach.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#else
+#include <unistd.h>
+#endif
 
 double now_ms(void) {
     struct timespec ts;
@@ -11,18 +20,32 @@ double now_ms(void) {
 }
 
 double get_rss_gb(void) {
+#ifdef __APPLE__
     task_vm_info_data_t info;
     mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
     if (task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS) {
         return (double)info.phys_footprint / 1e9;
     }
     return 0.0;
+#else
+    FILE *f = fopen("/proc/self/status", "r");
+    if (!f) return 0.0;
+    char line[256];
+    double rss = 0.0;
+    while (fgets(line, sizeof(line), f)) {
+        unsigned long kb = 0;
+        if (sscanf(line, "VmRSS: %lu kB", &kb) == 1) {
+            rss = (double)kb * 1024.0 / 1e9;
+            break;
+        }
+    }
+    fclose(f);
+    return rss;
+#endif
 }
 
-/* Parses one SB512 matrix at *off (rounded up to 16 B) and checks it against the expected shape. */
-int parse_sb(const uint8_t *base, size_t len, size_t *off, uint32_t rows, uint32_t cols,
-             const char *file, const char *what, QMatSB *out) {
-    size_t o = (*off + 15u) & ~(size_t)15u;
+int parse_sb_at(const uint8_t *base, size_t len, size_t o, uint32_t rows, uint32_t cols,
+                const char *file, const char *what, QMatSB *out) {
     if (o > len || len - o < SB_PAYLOAD_OFF) {
         fprintf(stderr, "ERROR: %s: %s header at off=%zu is past the end (%zu B)\n", file, what, o, len);
         return -1;
@@ -51,8 +74,16 @@ int parse_sb(const uint8_t *base, size_t len, size_t *off, uint32_t rows, uint32
     out->cbOff = o + SB_HEADER_BYTES;
     out->sbOff = o + SB_PAYLOAD_OFF;
     memcpy(out->codebook, base + out->cbOff, sizeof(out->codebook));
-    *off = out->sbOff + payload;
     return 0;
+}
+
+/* Parses one SB512 matrix at *off (rounded up to 16 B) and checks it against the expected shape. */
+int parse_sb(const uint8_t *base, size_t len, size_t *off, uint32_t rows, uint32_t cols,
+             const char *file, const char *what, QMatSB *out) {
+    size_t o = (*off + 15u) & ~(size_t)15u;
+    int rc = parse_sb_at(base, len, o, rows, cols, file, what, out);
+    if (rc == 0) *off = out->sbOff + (size_t)rows * out->nSB * SB_BYTES;
+    return rc;
 }
 
 uint8_t *read_file_all(const char *path, size_t *outLen) {
@@ -332,3 +363,7 @@ uint32_t fnv1a_tokens(const uint32_t *toks, int n) {
     }
     return h;
 }
+#ifdef LLM_INNER_POSIX_FEATURE
+#undef _POSIX_C_SOURCE
+#undef LLM_INNER_POSIX_FEATURE
+#endif

@@ -26,7 +26,21 @@ void encode_mtp_pass(
     int useEpi = ctx->cfg.useEpilogue ? 1 : 0;
     struct { uint32_t concatHE, B, stride, copyH0; } cp = { mtpP->concatOrder, B, st, copyH0 };
 
-    if (ctx->embedI8) {
+    if (ctx->embedQpack) {
+        struct { uint32_t concatHE, B, stride, copyH0, bits, rowBytes, levels, pad; } qp = {
+            mtpP->concatOrder, B, st, copyH0, ctx->embedBits, ctx->embedRowBytes,
+            ctx->embedLevels, 0u
+        };
+        [enc setComputePipelineState:P->pMtpCatQpack];
+        [enc setBuffer:ctx->bufEmbed offset:ctx->embedDataOff atIndex:0];
+        [enc setBuffer:ctx->bufEmbed offset:ctx->embedCbOff atIndex:1];
+        [enc setBuffer:ctx->bMtpTok offset:tokOff atIndex:2];
+        [enc setBuffer:ctx->bMtpH offset:0 atIndex:3];
+        [enc setBuffer:mtpP->buf offset:mtpP->preNormEmbOff atIndex:4];
+        [enc setBuffer:mtpP->buf offset:mtpP->preNormHidOff atIndex:5];
+        [enc setBuffer:ctx->bMtpCat offset:0 atIndex:6];
+        [enc setBytes:&qp length:sizeof(qp) atIndex:7];
+    } else if (ctx->embedI8) {
         [enc setComputePipelineState:P->pMtpCatI8];
         [enc setBuffer:ctx->bufEmbed offset:ctx->embedDataOff atIndex:0];
         [enc setBuffer:ctx->bufEmbed offset:ctx->embedScaleOff atIndex:1];
@@ -78,6 +92,7 @@ void encode_mtp_pass(
     ap.stride = st;
     ap.useM4 = uM4;
     ap.splitPos = splitPos + mtpP->ropeOffset;
+    ap.pad0 = 0u; /* MTP decode stays on direct cos/sin */
 
     [enc setComputePipelineState:P->pPrepMtp2];
     [enc setBuffer:ctx->bKraw offset:0 atIndex:0];
@@ -88,6 +103,13 @@ void encode_mtp_pass(
     [enc setBuffer:ctx->bufVCache[MTP_KV_MAIN_IDX] offset:0 atIndex:5];
     [enc setBuffer:ctx->bufKCache[MTP_KV_ALT_IDX] offset:0 atIndex:6];
     [enc setBuffer:ctx->bufVCache[MTP_KV_ALT_IDX] offset:0 atIndex:7];
+    [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:9];
+#if MODEL_KV_INT8
+    [enc setBuffer:ctx->bufKScale[MTP_KV_MAIN_IDX] offset:0 atIndex:10];
+    [enc setBuffer:ctx->bufVScale[MTP_KV_MAIN_IDX] offset:0 atIndex:11];
+    [enc setBuffer:ctx->bufKScale[MTP_KV_ALT_IDX] offset:0 atIndex:12];
+    [enc setBuffer:ctx->bufVScale[MTP_KV_ALT_IDX] offset:0 atIndex:13];
+#endif
     [enc setBytes:&ap length:sizeof(ap) atIndex:8];
     [enc dispatchThreadgroups:MTLSizeMake(ATTN_KVH, B, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 
@@ -105,6 +127,13 @@ void encode_mtp_pass(
     [enc setBuffer:ctx->bufKCache[MTP_KV_ALT_IDX] offset:0 atIndex:5];
     [enc setBuffer:ctx->bufVCache[MTP_KV_ALT_IDX] offset:0 atIndex:6];
     [enc setBuffer:ctx->bMixXT offset:0 atIndex:7];
+    [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:9];
+#if MODEL_KV_INT8
+    [enc setBuffer:ctx->bufKScale[MTP_KV_MAIN_IDX] offset:0 atIndex:10];
+    [enc setBuffer:ctx->bufVScale[MTP_KV_MAIN_IDX] offset:0 atIndex:11];
+    [enc setBuffer:ctx->bufKScale[MTP_KV_ALT_IDX] offset:0 atIndex:12];
+    [enc setBuffer:ctx->bufVScale[MTP_KV_ALT_IDX] offset:0 atIndex:13];
+#endif
     [enc setBytes:&ap length:sizeof(ap) atIndex:8];
     [enc dispatchThreadgroups:MTLSizeMake(ATTN_QH, B, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
 
@@ -168,7 +197,103 @@ void encode_mtp_pass(
     }
 }
 
-/* Single-CB incremental MTP KV warmup reading slices directly from bWarmH & bWarmTok (zero CPU copy!) */
+/* Encodes the MTP KV warm-up for `count` tokens into the caller's encoder, reading hidden
+ * states from hBuf/hOff and token ids from tokBuf/tokOff. The hidden row i is paired with
+ * token row i+1, so callers pass the token slice one position ahead. */
+void encode_warmup_mtp_slice(
+    EngineContext *ctx,
+    id<MTLComputeCommandEncoder> enc,
+    uint32_t startPos,
+    uint32_t count,
+    id<MTLBuffer> hBuf,
+    size_t hOff,
+    id<MTLBuffer> tokBuf,
+    size_t tokOff
+) {
+    EnginePipelines *P = &ctx->pipe;
+    const MtpPack *mtpP = &ctx->mtp;
+    uint32_t done = 0u;
+    uint32_t chunkCap = ctx->cfg.prefillB;
+    if (chunkCap == 0u || chunkCap > ctx->prefillCap) chunkCap = ctx->prefillCap;
+    while (done < count) {
+        uint32_t B = count - done;
+        if (B > chunkCap) B = chunkCap;
+        uint32_t st = xt_stride_for_B(B);
+
+        struct { uint32_t concatHE, B, stride, copyH0; } cp = { mtpP->concatOrder, B, st, 0u };
+        if (ctx->embedQpack) {
+            struct { uint32_t concatHE, B, stride, copyH0, bits, rowBytes, levels, pad; } qp = {
+                mtpP->concatOrder, B, st, 0u, ctx->embedBits, ctx->embedRowBytes,
+                ctx->embedLevels, 0u
+            };
+            [enc setComputePipelineState:P->pMtpCatQpack];
+            [enc setBuffer:ctx->bufEmbed offset:ctx->embedDataOff atIndex:0];
+            [enc setBuffer:ctx->bufEmbed offset:ctx->embedCbOff atIndex:1];
+            [enc setBuffer:tokBuf offset:tokOff + (size_t)done * 4 atIndex:2];
+            [enc setBuffer:hBuf offset:hOff + (size_t)done * HIDDEN * 4 atIndex:3];
+            [enc setBuffer:mtpP->buf offset:mtpP->preNormEmbOff atIndex:4];
+            [enc setBuffer:mtpP->buf offset:mtpP->preNormHidOff atIndex:5];
+            [enc setBuffer:ctx->bMtpCat offset:0 atIndex:6];
+            [enc setBytes:&qp length:sizeof(qp) atIndex:7];
+        } else if (ctx->embedI8) {
+            [enc setComputePipelineState:P->pMtpCatI8];
+            [enc setBuffer:ctx->bufEmbed offset:ctx->embedDataOff atIndex:0];
+            [enc setBuffer:ctx->bufEmbed offset:ctx->embedScaleOff atIndex:1];
+            [enc setBuffer:tokBuf offset:tokOff + (size_t)done * 4 atIndex:2];
+            [enc setBuffer:hBuf offset:hOff + (size_t)done * HIDDEN * 4 atIndex:3];
+            [enc setBuffer:mtpP->buf offset:mtpP->preNormEmbOff atIndex:4];
+            [enc setBuffer:mtpP->buf offset:mtpP->preNormHidOff atIndex:5];
+            [enc setBuffer:ctx->bMtpCat offset:0 atIndex:6];
+            [enc setBytes:&cp length:sizeof(cp) atIndex:7];
+        } else {
+            [enc setComputePipelineState:P->pMtpCat];
+            [enc setBuffer:ctx->bufEmbed offset:0 atIndex:0];
+            [enc setBuffer:tokBuf offset:tokOff + (size_t)done * 4 atIndex:1];
+            [enc setBuffer:hBuf offset:hOff + (size_t)done * HIDDEN * 4 atIndex:2];
+            [enc setBuffer:mtpP->buf offset:mtpP->preNormEmbOff atIndex:3];
+            [enc setBuffer:mtpP->buf offset:mtpP->preNormHidOff atIndex:4];
+            [enc setBuffer:ctx->bMtpCat offset:0 atIndex:5];
+            [enc setBytes:&cp length:sizeof(cp) atIndex:6];
+        }
+        [enc dispatchThreadgroups:MTLSizeMake(B, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+
+        encode_sb512(ctx, enc, mtpP->buf, &mtpP->fc, ctx->bMtpCat, ctx->bMtpH, B);
+
+        encode_rmsnorm_xt(ctx, enc, ctx->bMtpH, 0, mtpP->buf, mtpP->inNormOff, ctx->bXnXT, HIDDEN, B, st);
+
+        encode_sb512(ctx, enc, mtpP->buf, &mtpP->wK, ctx->bXnXT, ctx->bKraw, B);
+        encode_sb512(ctx, enc, mtpP->buf, &mtpP->wV, ctx->bXnXT, ctx->bVraw, B);
+
+        AttnTreeHost ap;
+        memset(&ap, 0, sizeof(ap));
+        ap.basePos = startPos + done + mtpP->ropeOffset;
+        ap.maxCtx = ctx->cfg.maxCtx;
+        ap.B = B;
+        ap.stride = st;
+        ap.useM4 = (uint32_t)ctx->cfg.useMitchell;
+        ap.linearCausal = 1u;
+        ap.pad0 = (ctx->cfg.useRopeTable && B >= 16u) ? 1u : 0u;
+
+        [enc setComputePipelineState:P->pPrepKV];
+        [enc setBuffer:ctx->bKraw offset:0 atIndex:0];
+        [enc setBuffer:ctx->bVraw offset:0 atIndex:1];
+        [enc setBuffer:mtpP->buf offset:mtpP->kNormOff atIndex:2];
+        [enc setBuffer:ctx->bufInvFreq offset:0 atIndex:3];
+        [enc setBuffer:ctx->bufKCache[MTP_KV_MAIN_IDX] offset:0 atIndex:4];
+        [enc setBuffer:ctx->bufVCache[MTP_KV_MAIN_IDX] offset:0 atIndex:5];
+        [enc setBuffer:ctx->bufRopeTab offset:0 atIndex:7];
+#if MODEL_KV_INT8
+        [enc setBuffer:ctx->bufKScale[MTP_KV_MAIN_IDX] offset:0 atIndex:8];
+        [enc setBuffer:ctx->bufVScale[MTP_KV_MAIN_IDX] offset:0 atIndex:9];
+#endif
+        [enc setBytes:&ap length:sizeof(ap) atIndex:6];
+        [enc dispatchThreadgroups:MTLSizeMake(ATTN_KVH, B, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+
+        done += B;
+    }
+}
+
+/* Single-CB incremental MTP KV warmup reading slices from bWarmH & bWarmTok. */
 void warmup_mtp_kv_range(
     EngineContext *ctx,
     uint32_t startPos,
@@ -177,75 +302,20 @@ void warmup_mtp_kv_range(
     uint32_t warmTokStartIdx
 ) {
     if (count == 0u) return;
-    EnginePipelines *P = &ctx->pipe;
-    const MtpPack *mtpP = &ctx->mtp;
-
     uint32_t done = 0u;
     while (done < count) {
         @autoreleasepool {
+            uint32_t slice = count - done;
+            if (slice > 512u) slice = 512u;
             id<MTLCommandBuffer> cb = [ctx->queue commandBuffer];
             id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
-            uint32_t cbToks = 0u;
-            while (done < count && cbToks < 512u) {
-                uint32_t B = count - done;
-                if (B > ctx->cfg.prefillB) B = ctx->cfg.prefillB;
-                uint32_t st = xt_stride_for_B(B);
-
-                struct { uint32_t concatHE, B, stride, copyH0; } cp = { mtpP->concatOrder, B, st, 0u };
-                if (ctx->embedI8) {
-                    [enc setComputePipelineState:P->pMtpCatI8];
-                    [enc setBuffer:ctx->bufEmbed offset:ctx->embedDataOff atIndex:0];
-                    [enc setBuffer:ctx->bufEmbed offset:ctx->embedScaleOff atIndex:1];
-                    [enc setBuffer:ctx->bWarmTok offset:(size_t)(warmTokStartIdx + done) * 4 atIndex:2];
-                    [enc setBuffer:ctx->bWarmH offset:(size_t)(warmHStartIdx + done) * HIDDEN * 4 atIndex:3];
-                    [enc setBuffer:mtpP->buf offset:mtpP->preNormEmbOff atIndex:4];
-                    [enc setBuffer:mtpP->buf offset:mtpP->preNormHidOff atIndex:5];
-                    [enc setBuffer:ctx->bMtpCat offset:0 atIndex:6];
-                    [enc setBytes:&cp length:sizeof(cp) atIndex:7];
-                } else {
-                    [enc setComputePipelineState:P->pMtpCat];
-                    [enc setBuffer:ctx->bufEmbed offset:0 atIndex:0];
-                    [enc setBuffer:ctx->bWarmTok offset:(size_t)(warmTokStartIdx + done) * 4 atIndex:1];
-                    [enc setBuffer:ctx->bWarmH offset:(size_t)(warmHStartIdx + done) * HIDDEN * 4 atIndex:2];
-                    [enc setBuffer:mtpP->buf offset:mtpP->preNormEmbOff atIndex:3];
-                    [enc setBuffer:mtpP->buf offset:mtpP->preNormHidOff atIndex:4];
-                    [enc setBuffer:ctx->bMtpCat offset:0 atIndex:5];
-                    [enc setBytes:&cp length:sizeof(cp) atIndex:6];
-                }
-                [enc dispatchThreadgroups:MTLSizeMake(B, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
-
-                encode_sb512(ctx, enc, mtpP->buf, &mtpP->fc, ctx->bMtpCat, ctx->bMtpH, B);
-
-                encode_rmsnorm_xt(ctx, enc, ctx->bMtpH, 0, mtpP->buf, mtpP->inNormOff, ctx->bXnXT, HIDDEN, B, st);
-
-                encode_sb512(ctx, enc, mtpP->buf, &mtpP->wK, ctx->bXnXT, ctx->bKraw, B);
-                encode_sb512(ctx, enc, mtpP->buf, &mtpP->wV, ctx->bXnXT, ctx->bVraw, B);
-
-                AttnTreeHost ap;
-                memset(&ap, 0, sizeof(ap));
-                ap.basePos = startPos + done + mtpP->ropeOffset;
-                ap.maxCtx = ctx->cfg.maxCtx;
-                ap.B = B;
-                ap.stride = st;
-                ap.useM4 = (uint32_t)ctx->cfg.useMitchell;
-                ap.linearCausal = 1u;
-
-                [enc setComputePipelineState:P->pPrepKV];
-                [enc setBuffer:ctx->bKraw offset:0 atIndex:0];
-                [enc setBuffer:ctx->bVraw offset:0 atIndex:1];
-                [enc setBuffer:mtpP->buf offset:mtpP->kNormOff atIndex:2];
-                [enc setBuffer:ctx->bufInvFreq offset:0 atIndex:3];
-                [enc setBuffer:ctx->bufKCache[MTP_KV_MAIN_IDX] offset:0 atIndex:4];
-                [enc setBuffer:ctx->bufVCache[MTP_KV_MAIN_IDX] offset:0 atIndex:5];
-                [enc setBytes:&ap length:sizeof(ap) atIndex:6];
-                [enc dispatchThreadgroups:MTLSizeMake(ATTN_KVH, B, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
-
-                done += B;
-                cbToks += B;
-            }
+            encode_warmup_mtp_slice(ctx, enc, startPos + done, slice, ctx->bWarmH,
+                                    (size_t)(warmHStartIdx + done) * HIDDEN * 4, ctx->bWarmTok,
+                                    (size_t)(warmTokStartIdx + done) * 4);
             [enc endEncoding];
             [cb commit];
             [cb waitUntilCompleted];
+            done += slice;
         }
     }
 }

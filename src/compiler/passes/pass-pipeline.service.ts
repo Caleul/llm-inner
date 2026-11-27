@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { validateBackendSupport } from '../backends/backend-support';
 import { BackendDescriptor } from '../ir/backend.dto';
 import { LoweringPlan, LoweringPlanSchema } from '../ir/lowering-plan.dto';
 import { ModelSpec } from '../ir/model-spec.dto';
@@ -21,9 +22,11 @@ export class PassPipelineService {
   }
 
   run(spec: ModelSpec, backend: BackendDescriptor): LoweringPlan {
+    const support = validateBackendSupport(spec, backend);
     let plan: LoweringPlan = LoweringPlanSchema.parse({
       backendId: backend.id,
       modelSlug: spec.slug,
+      diagnostics: support.warnings,
       defines: {
         TARGET_BACKEND_METAL: backend.id === 'metal' ? 1 : 0,
         TARGET_BACKEND_CUDA: backend.id === 'cuda' ? 1 : 0,
